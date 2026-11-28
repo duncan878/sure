@@ -126,7 +126,9 @@ class Family::DataExporterTest < ActiveSupport::TestCase
       assert_equal @account.id, transaction_item["account_id"]
       assert_equal "attachments", transaction_item["name"]
       assert_equal "application/pdf", transaction_item["content_type"]
-      assert_equal false, transaction_item["binary_included"]
+      assert_equal true, transaction_item["binary_included"]
+      assert_equal "evidence/transaction_attachments/#{transaction_item['id']}", transaction_item["evidence_path"]
+      assert_equal true, manifest["transaction_binaries_in_evidence_archive"]
 
       document_item = attachments.find { |attachment| attachment["record_type"] == "FamilyDocument" }
       assert_equal family_document.id, document_item["record_id"]

@@ -152,6 +152,59 @@ class Family::EvidenceArchiveTest < ActiveSupport::TestCase
     assert_equal 0, @target.receipts.count
   end
 
+  test "transaction attachments retain bytes and follow completed Sure import mappings" do
+    source_transaction = transactions(:one)
+    source_transaction.attachments.attach(
+      io: StringIO.new("original invoice bytes"), filename: "invoice.pdf", content_type: "application/pdf"
+    )
+    source_attachment_id = source_transaction.attachments.first.id
+    target_account = @target.accounts.create!(
+      name: "Imported account", accountable: Depository.new, balance: 0, currency: "USD"
+    )
+    target_transaction = target_account.entries.create!(
+      name: "Imported purchase", date: Date.new(2026, 7, 1), amount: 12,
+      currency: "USD", entryable: Transaction.new
+    ).transaction
+    session = @target.import_sessions.create!(import_type: "SureImport", status: :complete)
+    session.source_mappings.create!(family: @target, source_type: "Transaction", source_id: source_transaction.id, target: target_transaction)
+
+    Zip::File.open_buffer(Family::DataExporter.new(@source).generate_export) do |zipfile|
+      manifest = JSON.parse(zipfile.read(Family::EvidenceArchive::MANIFEST_PATH))
+      assert_equal 2, manifest.fetch("version")
+      assert_equal "original invoice bytes", zipfile.read("evidence/transaction_attachments/#{source_attachment_id}")
+
+      result = Family::EvidenceArchive.new(@target).import_from(zipfile, user: @target_user, import_session: session)
+      assert_equal 1, result[:transaction_attachments_created]
+      assert_equal "original invoice bytes", target_transaction.reload.attachments.first.download
+
+      again = Family::EvidenceArchive.new(@target).import_from(zipfile, user: @target_user, import_session: session)
+      assert_equal 1, again[:transaction_attachments_existing]
+      assert_equal 1, target_transaction.reload.attachments.count
+    end
+  end
+
+  test "missing transaction attachment bytes reject archive before changing target" do
+    source_transaction = transactions(:one)
+    source_transaction.attachments.attach(
+      io: StringIO.new("invoice bytes"), filename: "invoice.pdf", content_type: "application/pdf"
+    )
+    manifest = nil
+    Zip::File.open_buffer(Family::DataExporter.new(@source).generate_export) do |zipfile|
+      manifest = zipfile.read(Family::EvidenceArchive::MANIFEST_PATH)
+    end
+    broken = Zip::OutputStream.write_buffer do |zipfile|
+      zipfile.put_next_entry(Family::EvidenceArchive::MANIFEST_PATH)
+      zipfile.write(manifest)
+    end
+
+    Zip::File.open_buffer(broken) do |zipfile|
+      assert_raises(Family::EvidenceArchive::Error) do
+        Family::EvidenceArchive.new(@target).import_from(zipfile, user: @target_user)
+      end
+    end
+    assert_equal 0, @target.financial_entities.count
+  end
+
   private
 
     def create_receipt(family, user, entity, transaction, bytes)

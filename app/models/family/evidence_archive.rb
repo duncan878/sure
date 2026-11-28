@@ -6,6 +6,7 @@ class Family::EvidenceArchive
 
   MANIFEST_PATH = "evidence/manifest.json"
   RECEIPT_PATH = "evidence/receipts"
+  TRANSACTION_ATTACHMENT_PATH = "evidence/transaction_attachments"
   MAX_MANIFEST_SIZE = 5.megabytes
   UUID = /\A[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\z/
 
@@ -40,8 +41,27 @@ class Family::EvidenceArchive
       }
     end
 
+    transaction_attachments = @family.transactions.with_attached_attachments.find_each.flat_map do |transaction|
+      transaction.attachments.map do |attachment|
+        bytes = attachment.download
+        raise Error, "Transaction attachment #{attachment.id} has incomplete file data" unless bytes.bytesize == attachment.blob.byte_size
+
+        zipfile.put_next_entry(transaction_attachment_path(attachment.id))
+        zipfile.write(bytes)
+
+        {
+          id: attachment.id,
+          transaction_id: transaction.id,
+          filename: attachment.blob.filename.to_s,
+          content_type: attachment.blob.content_type,
+          byte_size: bytes.bytesize,
+          sha256: Digest::SHA256.hexdigest(bytes)
+        }
+      end
+    end
+
     manifest = {
-      version: 1,
+      version: 2,
       source_family_id: @family.id,
       financial_entities: @family.financial_entities.order(:id).map { |entity| entity.as_json(only: %w[id name kind]) },
       account_assignments: @family.accounts.where.not(financial_entity_id: nil).order(:id).pluck(:id, :financial_entity_id).map do |account_id, entity_id|
@@ -50,7 +70,8 @@ class Family::EvidenceArchive
       transaction_assignments: @family.transactions.where.not(financial_entity_id: nil).order(:id).pluck(:id, :financial_entity_id).map do |transaction_id, entity_id|
         { transaction_id: transaction_id, financial_entity_id: entity_id }
       end,
-      receipts: receipts
+      receipts: receipts,
+      transaction_attachments: transaction_attachments
     }
 
     zipfile.put_next_entry(MANIFEST_PATH)
@@ -68,6 +89,7 @@ class Family::EvidenceArchive
     manifest = read_manifest(zipfile)
     validate_manifest!(manifest)
     validate_files!(zipfile, manifest.fetch("receipts"))
+    validate_transaction_attachment_files!(zipfile, manifest.fetch("transaction_attachments", []))
 
     summary = {
       entities_created: 0,
@@ -83,12 +105,15 @@ class Family::EvidenceArchive
       receipts_with_unresolved_matches: [],
       receipt_uploaders_reassigned: 0
     }
+    summary.merge!(transaction_attachments_created: 0, transaction_attachments_existing: 0,
+                   transaction_attachments_unresolved: 0, unresolved_attachment_ids: [])
 
     ActiveRecord::Base.transaction do
       entity_map = import_entities(manifest.fetch("financial_entities"), summary)
       import_assignments(manifest.fetch("account_assignments"), :accounts, :account_id, entity_map, summary)
       import_assignments(manifest.fetch("transaction_assignments"), :transactions, :transaction_id, entity_map, summary)
       import_receipts(zipfile, manifest.fetch("receipts"), entity_map, user, summary)
+      import_transaction_attachments(zipfile, manifest.fetch("transaction_attachments", []), summary)
     end
 
     summary
@@ -98,6 +123,10 @@ class Family::EvidenceArchive
 
     def receipt_path(id)
       "#{RECEIPT_PATH}/#{id}"
+    end
+
+    def transaction_attachment_path(id)
+      "#{TRANSACTION_ATTACHMENT_PATH}/#{id}"
     end
 
     def read_manifest(zipfile)
@@ -111,11 +140,14 @@ class Family::EvidenceArchive
     end
 
     def validate_manifest!(manifest)
-      raise Error, "Unsupported evidence archive" unless manifest.is_a?(Hash) && manifest["version"] == 1
+      raise Error, "Unsupported evidence archive" unless manifest.is_a?(Hash) && [ 1, 2 ].include?(manifest["version"])
       validate_uuid!(manifest["source_family_id"])
 
       %w[financial_entities account_assignments transaction_assignments receipts].each do |key|
         raise Error, "Evidence manifest is missing #{key}" unless manifest[key].is_a?(Array)
+      end
+      if manifest["version"] == 2 && !manifest["transaction_attachments"].is_a?(Array)
+        raise Error, "Evidence manifest is missing transaction_attachments"
       end
 
       entity_ids = manifest.fetch("financial_entities").map do |entity|
@@ -157,6 +189,20 @@ class Family::EvidenceArchive
         receipt["id"]
       end
       raise Error, "Duplicate receipt" unless receipt_ids.uniq.size == receipt_ids.size
+
+      attachment_ids = manifest.fetch("transaction_attachments", []).map do |attachment|
+        validate_uuid!(attachment["id"])
+        validate_uuid!(attachment["transaction_id"])
+        unless attachment["filename"].is_a?(String) && attachment["filename"].present? &&
+               Transaction::ALLOWED_CONTENT_TYPES.include?(attachment["content_type"]) &&
+               attachment["byte_size"].is_a?(Integer) && attachment["byte_size"].between?(0, Transaction::MAX_ATTACHMENT_SIZE) &&
+               attachment["sha256"].to_s.match?(/\A[0-9a-f]{64}\z/)
+          raise Error, "Invalid transaction attachment metadata"
+        end
+
+        attachment["id"]
+      end
+      raise Error, "Duplicate transaction attachment" unless attachment_ids.uniq.size == attachment_ids.size
     rescue Date::Error, ArgumentError, TypeError
       raise Error, "Invalid evidence date or timestamp"
     end
@@ -182,6 +228,27 @@ class Family::EvidenceArchive
         end
         unless size == receipt.fetch("byte_size") && digest.hexdigest == receipt.fetch("sha256")
           raise Error, "Receipt file checksum mismatch"
+        end
+      end
+    end
+
+    def validate_transaction_attachment_files!(zipfile, attachments)
+      attachments.each do |attachment|
+        entry = zipfile.find_entry(transaction_attachment_path(attachment.fetch("id")))
+        raise Error, "Transaction attachment file is missing" unless entry
+        raise Error, "Transaction attachment file is too large" if entry.size > Transaction::MAX_ATTACHMENT_SIZE
+
+        digest = Digest::SHA256.new
+        size = 0
+        entry.get_input_stream do |stream|
+          while (chunk = stream.read(64.kilobytes))
+            size += chunk.bytesize
+            raise Error, "Transaction attachment file is too large" if size > Transaction::MAX_ATTACHMENT_SIZE
+            digest.update(chunk)
+          end
+        end
+        unless size == attachment.fetch("byte_size") && digest.hexdigest == attachment.fetch("sha256")
+          raise Error, "Transaction attachment file checksum mismatch"
         end
       end
     end
@@ -271,6 +338,39 @@ class Family::EvidenceArchive
         )
         receipt.save!
         summary[:receipts_created] += 1
+      end
+    end
+
+    def import_transaction_attachments(zipfile, attachments, summary)
+      attachments.each do |data|
+        transaction = target_record(:transactions, "Transaction", data.fetch("transaction_id"))
+        unless transaction
+          summary[:transaction_attachments_unresolved] += 1
+          summary[:unresolved_attachment_ids] << data.fetch("id")
+          next
+        end
+
+        existing = transaction.attachments.find do |attachment|
+          attachment.blob.custom_metadata["sure_source_attachment_id"] == data.fetch("id")
+        end
+        if existing
+          unless existing.blob.filename.to_s == data.fetch("filename") &&
+                 existing.blob.content_type == data.fetch("content_type") &&
+                 Digest::SHA256.hexdigest(existing.download) == data.fetch("sha256")
+            raise Error, "Transaction attachment conflicts with target"
+          end
+          summary[:transaction_attachments_existing] += 1
+          next
+        end
+
+        blob = ActiveStorage::Blob.create_and_upload!(
+          io: StringIO.new(zipfile.read(transaction_attachment_path(data.fetch("id")))),
+          filename: data.fetch("filename"), content_type: data.fetch("content_type")
+        )
+        blob.custom_metadata = { "sure_source_attachment_id" => data.fetch("id") }
+        blob.save!
+        transaction.attachments.attach(blob)
+        summary[:transaction_attachments_created] += 1
       end
     end
 

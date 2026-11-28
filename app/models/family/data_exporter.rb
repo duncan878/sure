@@ -40,7 +40,7 @@ class Family::DataExporter
       zipfile.put_next_entry("rules.csv")
       zipfile.write generate_rules_csv
 
-      # Add attachment manifest metadata. Binary file payloads are not included.
+      # Transaction attachment payloads are stored in the evidence archive below.
       zipfile.put_next_entry("attachments.json")
       zipfile.write generate_attachments_manifest
 
@@ -211,6 +211,7 @@ class Family::DataExporter
       {
         version: 1,
         binary_included: false,
+        transaction_binaries_in_evidence_archive: true,
         attachments: attachment_manifest_items
       }.to_json
     end
@@ -256,7 +257,7 @@ class Family::DataExporter
 
     def attachment_manifest_item(attachment, record_type:, record_id:, extra: {})
       blob = attachment.blob
-      {
+      item = {
         id: attachment.id,
         record_type: record_type,
         record_id: record_id,
@@ -265,9 +266,11 @@ class Family::DataExporter
         content_type: blob.content_type,
         byte_size: blob.byte_size,
         checksum: blob.checksum,
-        binary_included: false,
+        binary_included: record_type == "Transaction",
         created_at: attachment.created_at
       }.merge(extra)
+      item[:evidence_path] = "evidence/transaction_attachments/#{attachment.id}" if record_type == "Transaction"
+      item
     end
 
     def generate_ndjson
