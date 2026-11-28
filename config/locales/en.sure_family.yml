@@ -11,6 +11,14 @@ en:
       net_cashflow: "Net cashflow"
       transaction_count: "Transactions"
       view_transactions: "View transactions"
+      monthly_cashflow: "Monthly cashflow"
+      month: "Month"
+      expense_categories: "Expenses by category"
+      income_categories: "Income by category"
+      category: "Category"
+      amount: "Amount"
+      uncategorized: "Uncategorized"
+      no_activity: "No activity in this financial year."
       back: "Back to financial entities"
       title: Financial entities
       description: Assign the financial activity separately from who owns or paid from the account. A transaction assignment takes priority over its account default.

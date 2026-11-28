@@ -17,11 +17,21 @@ class FinancialEntity::FinancialYearReportTest < ActiveSupport::TestCase
 
     assert_equal 1, report(@entity).transaction_count
     assert_equal 10, report(@entity).expense_money.amount
+    assert_equal 12, report(@entity).monthly_cashflow.size
+    assert_equal Date.new(@year, 7, 1), report(@entity).monthly_cashflow.first.month
+    assert_equal Date.new(@year + 1, 6, 1), report(@entity).monthly_cashflow.last.month
+    assert_equal report(@entity).expense_money,
+      report(@entity).monthly_cashflow.sum(Money.new(0, @family.currency), &:expenses)
+    month = @transaction.entry.date.beginning_of_month
+    assert_equal 10, report(@entity).monthly_cashflow.find { |row| row.month == month }.expenses.amount
+    assert_equal [ "Food & Drink" ], report(@entity).expense_categories.map(&:name)
+    assert_equal 10, report(@entity).expense_categories.first.amount.amount
     personal_before = report(@other_entity).expense_money.amount
 
     @transaction.update!(financial_entity: @other_entity)
 
     assert_equal 0, report(@entity).transaction_count
+    assert_empty report(@entity).expense_categories
     assert_equal 2, report(@other_entity).transaction_count
     assert_equal personal_before + 10, report(@other_entity).expense_money.amount
   end

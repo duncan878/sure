@@ -1,4 +1,7 @@
 class FinancialEntity::FinancialYearReport
+  CategoryRow = Data.define(:category_id, :name, :amount, :transactions_count)
+  MonthRow = Data.define(:month, :income, :expenses, :net, :transactions_count)
+
   attr_reader :entity, :user, :start_year
 
   def initialize(entity:, user:, start_year:)
@@ -17,15 +20,50 @@ class FinancialEntity::FinancialYearReport
   def net_money = income_money - expense_money
   def transaction_count = rows.sum(&:transactions_count)
 
+  def expense_categories = category_rows("expense")
+  def income_categories = category_rows("income")
+
+  def monthly_cashflow
+    @monthly_cashflow ||= (0...12).map do |index|
+      month = start_date.next_month(index)
+      month_rows = rows.select { |row| row.month == month }
+      income = money(month_rows.select { |row| row.classification == "income" }.sum(&:total))
+      expenses = money(month_rows.select { |row| row.classification == "expense" }.sum(&:total))
+      MonthRow.new(month:, income:, expenses:, net: income - expenses,
+                   transactions_count: month_rows.sum(&:transactions_count))
+    end
+  end
+
   private
+
+    def category_rows(classification)
+      grouped = rows.select { |row| row.classification == classification }.group_by(&:category_id)
+      grouped.map do |category_id, category_rows|
+        CategoryRow.new(
+          category_id:,
+          name: categories_by_id[category_id]&.name || I18n.t("sure_family.entities.uncategorized"),
+          amount: money(category_rows.sum(&:total)),
+          transactions_count: category_rows.sum(&:transactions_count)
+        )
+      end.sort_by { |row| [ -row.amount.amount, row.name ] }
+    end
+
+    def categories_by_id
+      @categories_by_id ||= entity.family.categories.where(id: rows.filter_map(&:category_id).uniq).index_by(&:id)
+    end
+
+    def money(amount)
+      Money.new(amount, entity.family.currency)
+    end
 
     def rows
       @rows ||= IncomeStatement::Totals.new(
         entity.family,
         transactions_scope: transactions,
         date_range: start_date..end_date,
-        include_trades: false,
-        included_account_ids: user.finance_accounts.pluck(:id)
+        include_trades: true,
+        included_account_ids: user.finance_accounts.pluck(:id),
+        group_by_month: true
       ).call
     end
 

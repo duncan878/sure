@@ -54,12 +54,17 @@ class FinancialEntitiesControllerTest < ActionDispatch::IntegrationTest
     assert_select "select[name=financial_entity_id] option[selected][value='#{@entity.id}']"
     assert_select "h1", text: "Business"
     assert_select "[data-section-key]", count: 0
+    assert_select "h2", text: "Monthly cashflow"
+    assert_select "h2", text: "Expenses by category"
+    assert_select "td", text: "Food & Drink"
     assert_select "a[href='#{root_path(financial_entity_id: @entity.id, financial_year: year - 1)}']"
 
     get reports_path(financial_entity_id: @entity.id, financial_year: year)
     assert_response :success
     assert_select "select[name=financial_entity_id] option[selected][value='#{@entity.id}']"
     assert_select "h1", text: "Business"
+    assert_select "h2", text: "Monthly cashflow"
+    assert_select "h2", text: "Expenses by category"
     assert_select "a[href='#{transactions_path(q: { financial_entity_id: @entity.id, start_date: Date.new(year, 7, 1), end_date: Date.new(year + 1, 6, 30) })}']"
   end
 

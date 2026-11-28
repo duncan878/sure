@@ -7,3 +7,4 @@
 
 <%= render "financial_entities/financial_year_overview", entity: @entity, report: @report,
   year_url: ->(year) { root_path(financial_entity_id: @entity.id, financial_year: year) } %>
+<%= render "financial_entities/financial_year_breakdown", entity: @entity, report: @report %>
