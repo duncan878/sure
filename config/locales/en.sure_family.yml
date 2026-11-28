@@ -62,8 +62,15 @@ en:
       saved: Receipt saved in the inbox.
       inbox: Unmatched receipts
       empty: No receipts yet.
+      empty_inbox: No unmatched receipts.
       matched: Matched
+      matched_section: Matched receipts
       unmatched: Unmatched
       open_file: Open receipt
       match_to: Match to transaction
       match_saved: Receipt match saved.
+      unmatch: Return to inbox
+      search_transactions: Find a transaction to match
+      search_hint: Search description, account, or YYYY-MM-DD date
+      search: Search
+      no_matching_transactions: No matching transactions found. Your receipt stays in the inbox.

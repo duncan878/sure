@@ -31,37 +31,27 @@
   </section>
 
   <section class="bg-container rounded-xl shadow-border-xs p-4 space-y-3">
-    <h2 class="text-primary font-medium"><%= t("sure_family.receipts.inbox") %> (<%= @receipts.count { |receipt| receipt.transaction_id.nil? } %>)</h2>
-    <% if @receipts.empty? %>
-      <p class="text-sm text-secondary"><%= t("sure_family.receipts.empty") %></p>
+    <h2 class="text-primary font-medium"><%= t("sure_family.receipts.inbox") %> (<%= @unmatched_receipts.size %>)</h2>
+    <%= form_with url: receipts_path, method: :get, class: "space-y-2" do %>
+      <%= label_tag :transaction_query, t("sure_family.receipts.search_transactions"), class: "block text-sm text-secondary" %>
+      <div class="flex gap-2">
+        <%= text_field_tag :transaction_query, @transaction_query,
+          placeholder: t("sure_family.receipts.search_hint"), autocomplete: "off",
+          class: "grow min-w-0 rounded-lg border border-secondary bg-container text-primary p-2" %>
+        <%= render DS::Button.new(text: t("sure_family.receipts.search"), type: :submit) %>
+      </div>
+    <% end %>
+    <% if @unmatched_receipts.empty? %>
+      <p class="text-sm text-secondary"><%= t("sure_family.receipts.empty_inbox") %></p>
     <% else %>
-      <% @receipts.each do |receipt| %>
-        <article class="border-b border-primary py-3 space-y-2">
-          <p class="text-primary font-medium"><%= receipt.name %></p>
-          <p class="text-sm text-secondary"><%= receipt.purchased_on || l(receipt.created_at.to_date) %> · <%= receipt.financial_entity&.name || t("sure_family.entities.unassigned") %> · <%= receipt.transaction_id ? t("sure_family.receipts.matched") : t("sure_family.receipts.unmatched") %></p>
-          <p><%= link_to t("sure_family.receipts.open_file"), rails_blob_path(receipt.file, disposition: "inline"), target: "_blank", rel: "noopener", class: "text-sm text-primary underline" %></p>
-          <% if receipt.notes.present? %><p class="text-sm text-secondary"><%= receipt.notes %></p><% end %>
-          <%= form_with url: receipt_path(receipt), method: :patch, scope: :receipt, class: "space-y-2" do |form| %>
-            <%= form.label :financial_entity_id, t("sure_family.entities.title"), class: "block text-sm text-secondary" %>
-            <div class="flex gap-2">
-              <%= form.select :financial_entity_id,
-                [[t("sure_family.entities.unassigned"), ""]] + @entities.map { |entity| [entity.name, entity.id] },
-                { selected: receipt.financial_entity_id },
-                class: "grow min-w-0 rounded-lg border border-secondary bg-container text-primary p-2" %>
-              <%= render DS::Button.new(text: t("sure_family.entities.save_assignment"), type: :submit) %>
-            </div>
-          <% end %>
-          <%= form_with url: receipt_path(receipt), method: :patch, class: "space-y-2" do %>
-            <%= label_tag "receipt_transaction_#{receipt.id}", t("sure_family.receipts.match_to"), class: "block text-sm text-secondary" %>
-            <div class="flex gap-2">
-              <%= select_tag :transaction_id,
-                options_for_select([[t("sure_family.receipts.unmatched"), ""]] + @transactions.map { |entry| ["#{entry.date} · #{entry.name} · #{entry.account.name}", entry.entryable_id] }, receipt.transaction_id),
-                id: "receipt_transaction_#{receipt.id}", class: "grow min-w-0 rounded-lg border border-secondary bg-container text-primary p-2" %>
-              <%= render DS::Button.new(text: t("sure_family.entities.save_assignment"), type: :submit) %>
-            </div>
-          <% end %>
-        </article>
-      <% end %>
+      <%= render partial: "receipt", collection: @unmatched_receipts %>
     <% end %>
   </section>
+
+  <% if @matched_receipts.any? %>
+    <section class="bg-container rounded-xl shadow-border-xs p-4 space-y-3">
+      <h2 class="text-primary font-medium"><%= t("sure_family.receipts.matched_section") %> (<%= @matched_receipts.size %>)</h2>
+      <%= render partial: "receipt", collection: @matched_receipts %>
+    </section>
+  <% end %>
 </div>

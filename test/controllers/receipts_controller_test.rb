@@ -34,6 +34,42 @@ class ReceiptsControllerTest < ActionDispatch::IntegrationTest
     assert_redirected_to receipts_path
     assert_equal transactions(:one), receipt.reload.matched_transaction
     assert receipt.file.attached?
+
+    get receipts_path
+    assert_select "h2", text: /Unmatched receipts \(0\)/
+    assert_select "h2", text: /Matched receipts \(1\)/
+
+    patch receipt_path(receipt), params: { transaction_id: "" }
+    assert_nil receipt.reload.transaction_id
+    assert receipt.file.attached?
+  end
+
+  test "finds older transactions by description, account, or purchase date" do
+    entry = entries(:transaction)
+    entry.update!(name: "Historical camera supplies", date: Date.new(2023, 7, 12))
+    receipt = @user.family.receipts.create!(
+      user: @user,
+      name: "Old receipt",
+      file: fixture_file_upload("profile_image.png", "image/png")
+    )
+    option = "select[id='receipt_transaction_#{receipt.id}'] option[value='#{entry.entryable_id}']"
+
+    get receipts_path(transaction_query: "Historical camera")
+    assert_response :success
+    assert_select option, text: /Historical camera supplies/
+
+    get receipts_path(transaction_query: entry.account.name)
+    assert_select option
+
+    get receipts_path(transaction_query: "2023-07-12")
+    assert_select option
+
+    get receipts_path(transaction_query: "Unrelated search")
+    assert_select option, count: 0
+
+    patch receipt_path(receipt), params: { transaction_id: entry.entryable_id, transaction_query: "Historical camera" }
+    assert_redirected_to receipts_path(transaction_query: "Historical camera")
+    assert_equal entry.transaction, receipt.reload.matched_transaction
   end
 
   test "does not permit matching another family's transaction" do
