@@ -42,6 +42,7 @@
       <%= render DS::Button.new(text: t("sure_family.receipts.unmatch"), type: :submit) %>
     <% end %>
   <% else %>
+    <%= render DS::Link.new(text: t("sure_family.receipts.create_manual_expense"), icon: "plus", variant: :outline, href: new_transaction_path(receipt_id: receipt.id), frame: :modal) %>
     <% if @suggested_transactions.fetch(receipt, []).any? %>
       <p class="text-sm text-secondary"><%= t("sure_family.receipts.likely_matches") %></p>
       <% @suggested_transactions.fetch(receipt).each do |entry| %>

@@ -287,6 +287,125 @@ class TransactionsControllerTest < ActionDispatch::IntegrationTest
     assert_enqueued_with(job: SyncJob)
   end
 
+  test "prefills a manual expense from an unmatched receipt and links it after saving" do
+    personal_entity = @user.family.financial_entities.create!(name: "Duncan", kind: "personal")
+    entity = @user.family.financial_entities.create!(name: "BallCraft", kind: "business")
+    accounts(:depository).update!(owner_financial_entity: personal_entity, financial_entity: personal_entity)
+    receipt = @user.family.receipts.create!(
+      user: @user, name: "Workshop supplies", purchased_on: Date.new(2026, 7, 8),
+      recorded_amount: BigDecimal("42.35"), amount_currency: "USD", notes: "For project",
+      financial_entity: entity, file: fixture_file_upload("profile_image.png", "image/png")
+    )
+    original_bytes = receipt.file.download
+
+    get new_transaction_path(receipt_id: receipt.id), headers: { "Turbo-Frame" => "modal" }
+    assert_response :success
+    assert_select "input[name='receipt_id'][value='#{receipt.id}']"
+    assert_select "input[name='entry[name]'][value='Workshop supplies']"
+    assert_select "input[name='entry[date]'][value='2026-07-08']"
+    assert_select "input[name='entry[nature]'][value='outflow']"
+
+    params = {
+      receipt_id: receipt.id,
+      entry: {
+        account_id: accounts(:depository).id, name: "Workshop supplies", date: "2026-07-08",
+        currency: "USD", amount: "42.35", nature: "outflow", entryable_type: "Transaction",
+        entryable_attributes: { category_id: "" },
+        idempotency_key: SecureRandom.uuid
+      }
+    }
+    assert_difference [ "Entry.count", "Transaction.count" ], 1 do
+      post transactions_path, params: params
+    end
+
+    created_entry = Entry.order(:created_at).last
+    assert_redirected_to transaction_path(created_entry)
+    assert_equal BigDecimal("42.35"), created_entry.amount
+    assert_equal Date.new(2026, 7, 8), created_entry.date
+    assert_equal personal_entity, created_entry.account.owner_financial_entity
+    assert_equal entity, created_entry.transaction.financial_entity
+    assert_equal created_entry.transaction, receipt.reload.matched_transaction
+    assert_equal original_bytes, receipt.file.download
+
+    assert_no_difference [ "Entry.count", "Transaction.count" ] do
+      post transactions_path, params: params
+    end
+    assert_redirected_to transaction_path(created_entry)
+    assert_equal created_entry.transaction, receipt.reload.matched_transaction
+  end
+
+  test "a receipt cannot create an income or a second expense" do
+    receipt = @user.family.receipts.create!(
+      user: @user, name: "Travel receipt", recorded_amount: 30, amount_currency: "USD",
+      file: fixture_file_upload("profile_image.png", "image/png")
+    )
+    params = {
+      receipt_id: receipt.id,
+      entry: {
+        account_id: accounts(:depository).id, name: "Travel receipt", date: Date.current,
+        currency: "USD", amount: 30, nature: "inflow", entryable_type: "Transaction",
+        entryable_attributes: { category_id: "" }
+      }
+    }
+
+    assert_no_difference [ "Entry.count", "Transaction.count" ] do
+      post transactions_path, params: params
+    end
+    assert_response :unprocessable_entity
+    assert_nil receipt.reload.transaction_id
+
+    params[:entry][:nature] = "outflow"
+    post transactions_path, params: params
+    assert_response :redirect
+    assert_difference [ "Entry.count", "Transaction.count" ], 0 do
+      post transactions_path, params: params
+    end
+    assert_redirected_to receipts_path
+  end
+
+  test "another family's receipt cannot be used to create a transaction" do
+    other_user = users(:empty)
+    receipt = other_user.family.receipts.create!(
+      user: other_user, name: "Private receipt",
+      file: fixture_file_upload("profile_image.png", "image/png")
+    )
+
+    get new_transaction_path(receipt_id: receipt.id)
+    assert_response :not_found
+
+    assert_no_difference [ "Entry.count", "Transaction.count" ] do
+      post transactions_path, params: {
+        receipt_id: receipt.id,
+        entry: {
+          account_id: accounts(:depository).id, name: "Private receipt", date: Date.current,
+          currency: "USD", amount: 30, nature: "outflow", entryable_type: "Transaction"
+        }
+      }
+    end
+    assert_response :not_found
+    assert_nil receipt.reload.transaction_id
+  end
+
+  test "receipt-based expense requires a writable manual payment account" do
+    receipt = @user.family.receipts.create!(
+      user: @user, name: "Office receipt", recorded_amount: 30, amount_currency: "USD",
+      file: fixture_file_upload("profile_image.png", "image/png")
+    )
+
+    assert_no_difference [ "Entry.count", "Transaction.count" ] do
+      post transactions_path, params: {
+        receipt_id: receipt.id,
+        entry: {
+          account_id: accounts(:connected).id, name: "Office receipt", date: Date.current,
+          currency: "USD", amount: 30, nature: "outflow", entryable_type: "Transaction",
+          entryable_attributes: { category_id: "" }
+        }
+      }
+    end
+    assert_response :unprocessable_entity
+    assert_nil receipt.reload.transaction_id
+  end
+
   test "resubmitting the same idempotency key does not create a duplicate transaction" do
     idempotency_key = SecureRandom.uuid
     params = {

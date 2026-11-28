@@ -1,4 +1,6 @@
 class Receipt < ApplicationRecord
+  class AlreadyMatched < StandardError; end
+
   MAX_FILE_SIZE = 10.megabytes
   ALLOWED_CONTENT_TYPES = Transaction::ALLOWED_CONTENT_TYPES
 
@@ -17,6 +19,25 @@ class Receipt < ApplicationRecord
   validate :associations_belong_to_family
 
   scope :unmatched, -> { where(transaction_id: nil) }
+
+  def create_manual_expense(entry)
+    with_lock do
+      raise AlreadyMatched if matched_transaction
+
+      unless entry.entryable.is_a?(Transaction) && entry.account&.family_id == family_id && entry.amount&.positive?
+        entry.errors.add(:base, :invalid)
+        next false
+      end
+
+      entry.entryable.financial_entity = financial_entity
+      if entry.save
+        update!(matched_transaction: entry.transaction)
+        true
+      else
+        false
+      end
+    end
+  end
 
   private
 

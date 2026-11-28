@@ -63,6 +63,10 @@ en:
       recorded_total: "Recorded receipt total: %{currency} %{amount}"
       save_details: Save receipt details
       details_saved: Receipt details saved.
+      create_manual_expense: Create manual expense
+      manual_expense_title: Manual expense from receipt
+      manual_expense_help: Choose the payment account and check the details from this receipt.
+      already_matched: This receipt is already matched to a transaction.
       notes: Notes
       save: Save receipt
       saved: Receipt saved in the inbox.

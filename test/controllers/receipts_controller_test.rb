@@ -34,6 +34,9 @@ class ReceiptsControllerTest < ActionDispatch::IntegrationTest
     assert_equal BigDecimal("42.35"), receipt.recorded_amount
     assert_equal "AUD", receipt.amount_currency
 
+    get receipts_path
+    assert_select "a[href=?]", new_transaction_path(receipt_id: receipt.id), text: /Create manual expense/
+
     patch receipt_path(receipt), params: { transaction_id: transactions(:one).id }
     assert_redirected_to receipts_path
     assert_equal transactions(:one), receipt.reload.matched_transaction
