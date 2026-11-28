@@ -1,0 +1,11 @@
+<%# locals: (url:, selected_entity_id:, financial_year: nil) %>
+<% if Current.family.financial_entities.exists? %>
+  <%= form_with url: url, method: :get, data: { controller: "auto-submit-form" }, class: "flex items-center gap-2" do %>
+    <%= label_tag :financial_entity_id, t("sure_family.entities.title"), class: "text-sm text-secondary" %>
+    <%= select_tag :financial_entity_id,
+      options_for_select([[t("sure_family.entities.all"), ""]] + Current.family.financial_entities.order(:name).pluck(:name, :id), selected_entity_id),
+      class: "rounded-lg border border-secondary bg-container text-primary p-2",
+      "data-auto-submit-form-target": "auto" %>
+    <%= hidden_field_tag :financial_year, financial_year if financial_year %>
+  <% end %>
+<% end %>

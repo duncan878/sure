@@ -10,9 +10,7 @@
     </div>
 
     <div class="flex items-center gap-2">
-      <% if Current.family.financial_entities.exists? %>
-        <%= link_to t("sure_family.entities.title"), financial_entities_path, class: "text-sm text-primary underline" %>
-      <% end %>
+      <%= render "financial_entities/selector", url: root_path, selected_entity_id: nil %>
       <% if accessible_accounts.any? %>
         <% if @customizing_dashboard %>
           <%= render DS::Link.new(

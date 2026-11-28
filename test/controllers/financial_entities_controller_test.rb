@@ -29,13 +29,47 @@ class FinancialEntitiesControllerTest < ActionDispatch::IntegrationTest
     get financial_entity_path(@entity, financial_year: "invalid")
 
     assert_response :bad_request
+
+    get root_path(financial_entity_id: @entity.id, financial_year: "invalid")
+    assert_response :bad_request
+
+    get reports_path(financial_entity_id: @entity.id, financial_year: "invalid")
+    assert_response :bad_request
   end
 
-  test "entity views are reachable from the family dashboard and reports" do
+  test "entity selection is available on the family dashboard and reports" do
     get root_path
-    assert_select "a[href='#{financial_entities_path}']"
+    assert_select "select[name=financial_entity_id] option[value='#{@entity.id}']"
 
     get reports_path
-    assert_select "a[href='#{financial_entities_path}']"
+    assert_select "select[name=financial_entity_id] option[value='#{@entity.id}']"
+  end
+
+  test "dashboard and reports show only the selected entity's financial year view" do
+    accounts(:depository).update!(financial_entity: @entity)
+    year = Date.current.month >= 7 ? Date.current.year : Date.current.year - 1
+
+    get root_path(financial_entity_id: @entity.id, financial_year: year)
+    assert_response :success
+    assert_select "select[name=financial_entity_id] option[selected][value='#{@entity.id}']"
+    assert_select "h1", text: "Business"
+    assert_select "[data-section-key]", count: 0
+    assert_select "a[href='#{root_path(financial_entity_id: @entity.id, financial_year: year - 1)}']"
+
+    get reports_path(financial_entity_id: @entity.id, financial_year: year)
+    assert_response :success
+    assert_select "select[name=financial_entity_id] option[selected][value='#{@entity.id}']"
+    assert_select "h1", text: "Business"
+    assert_select "a[href='#{transactions_path(q: { financial_entity_id: @entity.id, start_date: Date.new(year, 7, 1), end_date: Date.new(year + 1, 6, 30) })}']"
+  end
+
+  test "dashboard and reports reject an entity from another family" do
+    other = users(:empty).family.financial_entities.create!(name: "Other", kind: "personal")
+
+    get root_path(financial_entity_id: other.id)
+    assert_response :not_found
+
+    get reports_path(financial_entity_id: other.id)
+    assert_response :not_found
   end
 end
