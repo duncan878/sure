@@ -29,8 +29,8 @@ if [ "$tables" != "$(printf 'financial_entities\nreceipts')" ]; then
 fi
 
 migrations=$(docker compose -f "$compose" exec -T db psql -U sure_dev -d "$restore_db" -Atc \
-  "SELECT version FROM schema_migrations WHERE version IN ('20261128000000', '20261128000001', '20261128010000') ORDER BY version")
-if [ "$migrations" != "$(printf '20261128000000\n20261128000001\n20261128010000')" ]; then
+  "SELECT version FROM schema_migrations WHERE version IN ('20261128000000', '20261128000001', '20261128010000', '20261129000000') ORDER BY version")
+if [ "$migrations" != "$(printf '20261128000000\n20261128000001\n20261128010000\n20261129000000')" ]; then
   echo "Restored database is missing a family hub migration" >&2
   exit 1
 fi
