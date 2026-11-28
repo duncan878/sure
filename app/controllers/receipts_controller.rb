@@ -2,10 +2,15 @@ class ReceiptsController < ApplicationController
   before_action :require_non_guest!
 
   def index
-    receipts = owned_receipts.includes(:financial_entity,
+    @receipt_query = params[:receipt_query].to_s.strip.first(100)
+    @transaction_query = params[:transaction_query].to_s.strip.first(100)
+    @return_query_params = receipts_return_params
+    receipts = searched_receipts.includes(:financial_entity,
       { matched_transaction: [ :financial_entity, { entry: { account: :financial_entity } } ] },
       file_attachment: :blob).order(created_at: :desc)
-    @unmatched_receipts, @matched_receipts = receipts.partition { |receipt| receipt.transaction_id.nil? }
+    per_page = safe_per_page(20)
+    @unmatched_pagy, @unmatched_receipts = pagy(receipts.unmatched, limit: per_page, page_param: :unmatched_page)
+    @matched_pagy, @matched_receipts = pagy(receipts.where.not(transaction_id: nil), limit: per_page, page_param: :matched_page)
     matched_ids = @matched_receipts.map(&:id)
     @reconciled_receipt_ids = if matched_ids.empty?
       Set.new
@@ -16,8 +21,7 @@ class ReceiptsController < ApplicationController
         .to_set
     end
     @entities = Current.family.financial_entities.order(:name)
-    @transaction_query = params[:transaction_query].to_s.strip.first(100)
-    @transactions = matching_transactions.load
+    @transactions = @transaction_query.present? ? matching_transactions.load : []
     @suggested_transactions = @unmatched_receipts.index_with do |receipt|
       Receipt::MatchSuggester.call(receipt, Current.annotatable_entries)
     end
@@ -43,23 +47,23 @@ class ReceiptsController < ApplicationController
     if params[:receipt].present?
       if params.dig(:receipt, :accept_suggestions) == "1"
         if receipt.accept_extraction_suggestions
-          return redirect_to receipts_path, notice: t("sure_family.receipts.details_saved"), status: :see_other
+          return redirect_to receipts_return_path, notice: t("sure_family.receipts.details_saved"), status: :see_other
         end
-        return redirect_to receipts_path, alert: receipt.errors.full_messages.to_sentence, status: :see_other
+        return redirect_to receipts_return_path, alert: receipt.errors.full_messages.to_sentence, status: :see_other
       end
 
       attributes = {}
       attributes[:financial_entity] = selected_entity if receipt_params.key?(:financial_entity_id)
       attributes.merge!(receipt_params.slice(:name, :purchased_on, :notes, :recorded_amount, :amount_currency))
       if receipt.update_details_and_activity_entity(attributes, user: Current.user)
-        return redirect_to receipts_path, notice: t("sure_family.receipts.details_saved"), status: :see_other
+        return redirect_to receipts_return_path, notice: t("sure_family.receipts.details_saved"), status: :see_other
       end
-      return redirect_to receipts_path, alert: receipt.errors.full_messages.to_sentence, status: :see_other
+      return redirect_to receipts_return_path, alert: receipt.errors.full_messages.to_sentence, status: :see_other
     end
 
     if receipt.reconciled_manual_expense? || receipt.manual_expense_source?
       key = receipt.manual_expense_source? ? "manual_expense_match_locked" : "reconciled_match_locked"
-      return redirect_to receipts_path, alert: t("sure_family.receipts.#{key}"), status: :see_other
+      return redirect_to receipts_return_path, alert: t("sure_family.receipts.#{key}"), status: :see_other
     end
 
     transaction = if params[:transaction_id].present?
@@ -70,19 +74,19 @@ class ReceiptsController < ApplicationController
     else
       receipt.update!(matched_transaction: nil)
     end
-    redirect_to receipts_path(transaction_query: params[:transaction_query].presence),
+    redirect_to receipts_return_path,
                 notice: t("sure_family.receipts.match_saved"), status: :see_other
   rescue Receipt::ActivityEntityNotAuthorized
-    redirect_to receipts_path, alert: t("sure_family.receipts.entity_update_not_allowed"), status: :see_other
+    redirect_to receipts_return_path, alert: t("sure_family.receipts.entity_update_not_allowed"), status: :see_other
   rescue Receipt::EntityConflict
-    redirect_to receipts_path, alert: t("sure_family.receipts.entity_match_conflict"), status: :see_other
+    redirect_to receipts_return_path, alert: t("sure_family.receipts.entity_match_conflict"), status: :see_other
   end
 
   def extract
     receipt = owned_receipts.find(params[:id])
     receipt.update!(extraction_status: "pending")
     ExtractReceiptDetailsJob.perform_later(receipt)
-    redirect_to receipts_path, notice: t("sure_family.receipts.extraction_queued"), status: :see_other
+    redirect_to receipts_return_path, notice: t("sure_family.receipts.extraction_queued"), status: :see_other
   end
 
   private
@@ -90,6 +94,35 @@ class ReceiptsController < ApplicationController
     def owned_receipts
       receipts = Current.family.receipts.where(user: Current.user)
       Current.user.admin? ? receipts.or(Current.family.receipts.where(user_id: nil)) : receipts
+    end
+
+    def searched_receipts
+      scope = owned_receipts
+      return scope if @receipt_query.blank?
+
+      if @receipt_query.match?(/\A\d{4}-\d{2}-\d{2}\z/)
+        date = Date.iso8601(@receipt_query)
+        scope.where("receipts.purchased_on = :date OR receipts.suggested_purchased_on = :date", date:)
+      else
+        pattern = "%#{ActiveRecord::Base.sanitize_sql_like(@receipt_query)}%"
+        scope.where("receipts.name ILIKE :pattern OR receipts.notes ILIKE :pattern OR receipts.suggested_name ILIKE :pattern", pattern:)
+      end
+    rescue Date::Error
+      scope.none
+    end
+
+    def receipts_return_path
+      receipts_path(receipts_return_params)
+    end
+
+    def receipts_return_params
+      {
+        receipt_query: params[:receipt_query].to_s.strip.first(100).presence,
+        transaction_query: params[:transaction_query].to_s.strip.first(100).presence,
+        unmatched_page: params[:unmatched_page].to_i.positive? ? params[:unmatched_page].to_i : nil,
+        matched_page: params[:matched_page].to_i.positive? ? params[:matched_page].to_i : nil,
+        per_page: params[:per_page].present? ? safe_per_page(20) : nil
+      }.compact
     end
 
     def receipt_params

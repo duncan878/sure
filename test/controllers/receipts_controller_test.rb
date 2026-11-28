@@ -13,6 +13,74 @@ class ReceiptsControllerTest < ActionDispatch::IntegrationTest
     assert_select "h2", text: /Unmatched receipts/
   end
 
+  test "searches only owned receipt names, notes, suggestions, and purchase dates" do
+    first = @user.family.receipts.create!(
+      user: @user, name: "Fuel", notes: "BallCraft travel", purchased_on: Date.new(2026, 7, 5),
+      file: fixture_file_upload("profile_image.png", "image/png")
+    )
+    second = @user.family.receipts.create!(
+      user: @user, name: "image.png", suggested_name: "BallCraft hardware",
+      suggested_purchased_on: Date.new(2026, 7, 5),
+      file: fixture_file_upload("profile_image.png", "image/png")
+    )
+    other_user = users(:empty)
+    other_user.family.receipts.create!(
+      user: other_user, name: "BallCraft private",
+      file: fixture_file_upload("profile_image.png", "image/png")
+    )
+
+    get receipts_path(receipt_query: "BallCraft")
+    assert_response :success
+    assert_select "#unmatched-receipts h2", text: /\(2\)/
+    assert_select "#unmatched-receipts article", count: 2
+    assert_select "article", text: /BallCraft private/, count: 0
+
+    get receipts_path(receipt_query: "2026-07-05")
+    assert_select "#unmatched-receipts article", count: 2
+    assert_includes response.body, first.name
+    assert_includes response.body, second.name
+  end
+
+  test "pages the unmatched inbox while keeping matched evidence visible" do
+    21.times do |index|
+      @user.family.receipts.create!(
+        user: @user, name: "Page receipt #{index + 1}", created_at: Time.current + index.seconds,
+        file: fixture_file_upload("profile_image.png", "image/png")
+      )
+    end
+    @user.family.receipts.create!(
+      user: @user, name: "Matched evidence", matched_transaction: transactions(:one),
+      file: fixture_file_upload("profile_image.png", "image/png")
+    )
+
+    get receipts_path
+    assert_response :success
+    assert_select "#unmatched-receipts h2", text: /\(21\)/
+    assert_select "#unmatched-receipts article", count: 20
+    assert_select "#matched-receipts article", count: 1
+    assert_select "select[id^='receipt_transaction_']", count: 0
+
+    get receipts_path(unmatched_page: 2)
+    assert_response :success
+    assert_select "#unmatched-receipts article", count: 1
+    assert_select "#matched-receipts article", count: 1
+    assert_includes response.body, "Page receipt 1"
+  end
+
+  test "keeps inbox search and page after editing a receipt" do
+    receipt = @user.family.receipts.create!(
+      user: @user, name: "Page receipt",
+      file: fixture_file_upload("profile_image.png", "image/png")
+    )
+
+    patch receipt_path(receipt), params: {
+      receipt: { name: "Page receipt updated" }, receipt_query: "Page", unmatched_page: 2
+    }
+
+    assert_redirected_to receipts_path(receipt_query: "Page", unmatched_page: 2)
+    assert_equal "Page receipt updated", receipt.reload.name
+  end
+
   test "captures a receipt without a bank transaction and matches it later" do
     assert_difference("Receipt.count", 1) do
       post receipts_path, params: {

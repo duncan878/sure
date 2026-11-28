@@ -98,6 +98,9 @@ en:
       match_saved: Receipt match saved.
       unmatch: Return to inbox
       search_transactions: Find a transaction to match
+      search_receipts: Find a receipt
+      receipt_search_hint: Search name, notes, or YYYY-MM-DD purchase date
+      no_receipt_results: No receipts match your search.
       search_hint: Search description, account, or YYYY-MM-DD date
       search: Search
       no_matching_transactions: No matching transactions found. Your receipt stays in the inbox.

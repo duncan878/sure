@@ -16,7 +16,7 @@
       <p class="text-sm text-secondary"><%= t("sure_family.receipts.extraction_suggestion", date: receipt.suggested_purchased_on || "–", amount: receipt.suggested_amount ? number_to_currency(receipt.suggested_amount, unit: "", precision: 2).strip : "–") %></p>
     <% end %>
     <% if receipt.unconfirmed_extraction_suggestions? %>
-      <%= button_to t("sure_family.receipts.use_suggestions", currency: receipt.amount_currency), receipt_path(receipt), method: :patch, params: { receipt: { accept_suggestions: "1" } }, class: "text-sm text-primary underline" %>
+      <%= button_to t("sure_family.receipts.use_suggestions", currency: receipt.amount_currency), receipt_path(receipt), method: :patch, params: { receipt: { accept_suggestions: "1" } }.merge(@return_query_params), class: "text-sm text-primary underline" %>
     <% end %>
     <% if receipt.suggested_name.blank? && receipt.suggested_purchased_on.nil? && receipt.suggested_amount.nil? %>
       <p class="text-sm text-secondary"><%= t("sure_family.receipts.extraction_empty") %></p>
@@ -24,8 +24,9 @@
   <% elsif receipt.extraction_status == "failed" %>
     <p class="text-sm text-secondary"><%= t("sure_family.receipts.extraction_failed") %></p>
   <% end %>
-  <%= button_to t("sure_family.receipts.extract_again"), extract_receipt_path(receipt), class: "text-sm text-primary underline" %>
+  <%= button_to t("sure_family.receipts.extract_again"), extract_receipt_path(receipt), params: @return_query_params, class: "text-sm text-primary underline" %>
   <%= form_with url: receipt_path(receipt), method: :patch, scope: :receipt, class: "space-y-2" do |form| %>
+    <%= render "receipts/return_fields", query_params: @return_query_params %>
     <%= form.label :name, t("sure_family.receipts.name"), class: "block text-sm text-secondary" %>
     <%= form.text_field :name, value: receipt.name, class: "w-full rounded-lg border border-secondary bg-container text-primary p-2" %>
     <%= form.label :purchased_on, t("sure_family.receipts.date"), class: "block text-sm text-secondary" %>
@@ -50,6 +51,7 @@
       <p class="text-sm text-secondary"><%= t("sure_family.receipts.reconciled_to_bank") %></p>
     <% else %>
       <%= form_with url: receipt_path(receipt), method: :patch do %>
+        <%= render "receipts/return_fields", query_params: @return_query_params %>
         <%= hidden_field_tag :transaction_id, "" %>
         <%= render DS::Button.new(text: t("sure_family.receipts.unmatch"), type: :submit) %>
       <% end %>
@@ -60,6 +62,7 @@
       <p class="text-sm text-secondary"><%= t("sure_family.receipts.likely_matches") %></p>
       <% @suggested_transactions.fetch(receipt).each do |entry| %>
         <%= form_with url: receipt_path(receipt), method: :patch, class: "flex gap-2 items-center" do %>
+          <%= render "receipts/return_fields", query_params: @return_query_params %>
           <%= hidden_field_tag :transaction_id, entry.entryable_id %>
           <span class="grow text-sm text-secondary"><%= entry.date %> · <%= entry.name %> · <%= number_to_currency(entry.amount, unit: "$", precision: 2) %> · <%= entry.account.name %></span>
           <%= render DS::Button.new(text: t("sure_family.receipts.confirm_match"), type: :submit) %>
@@ -68,7 +71,7 @@
     <% end %>
     <% if @transactions.any? %>
       <%= form_with url: receipt_path(receipt), method: :patch, class: "space-y-2" do %>
-        <%= hidden_field_tag :transaction_query, @transaction_query %>
+        <%= render "receipts/return_fields", query_params: @return_query_params %>
         <%= label_tag "receipt_transaction_#{receipt.id}", t("sure_family.receipts.match_to"), class: "block text-sm text-secondary" %>
         <div class="flex gap-2">
           <%= select_tag :transaction_id,
@@ -77,7 +80,7 @@
           <%= render DS::Button.new(text: t("sure_family.entities.save_assignment"), type: :submit) %>
         </div>
       <% end %>
-    <% else %>
+    <% elsif @transaction_query.present? %>
       <p class="text-sm text-secondary"><%= t("sure_family.receipts.no_matching_transactions") %></p>
     <% end %>
   <% end %>
