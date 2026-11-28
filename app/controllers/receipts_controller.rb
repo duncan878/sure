@@ -40,10 +40,7 @@ class ReceiptsController < ApplicationController
     receipt = owned_receipts.find(params[:id])
     if params[:receipt].present?
       if params.dig(:receipt, :accept_suggestions) == "1"
-        if receipt.update(
-          purchased_on: receipt.purchased_on || receipt.suggested_purchased_on,
-          recorded_amount: receipt.recorded_amount || receipt.suggested_amount
-        )
+        if receipt.accept_extraction_suggestions
           return redirect_to receipts_path, notice: t("sure_family.receipts.details_saved"), status: :see_other
         end
         return redirect_to receipts_path, alert: receipt.errors.full_messages.to_sentence, status: :see_other

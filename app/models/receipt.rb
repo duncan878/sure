@@ -21,6 +21,23 @@ class Receipt < ApplicationRecord
 
   scope :unmatched, -> { where(transaction_id: nil) }
 
+  def suggested_name_available?
+    suggested_name.present? && file.attached? && name == file.filename.to_s
+  end
+
+  def unconfirmed_extraction_suggestions?
+    suggested_name_available? || (purchased_on.nil? && suggested_purchased_on.present?) ||
+      (recorded_amount.nil? && suggested_amount.present?)
+  end
+
+  def accept_extraction_suggestions
+    update(
+      name: suggested_name_available? ? suggested_name : name,
+      purchased_on: purchased_on || suggested_purchased_on,
+      recorded_amount: recorded_amount || suggested_amount
+    )
+  end
+
   def reconciled_manual_expense?
     Transaction.joins(entry: :account).where(accounts: { family_id: family_id })
       .where("transactions.extra @> ?::jsonb", { receipt_reconciliation: { receipt_id: id } }.to_json)

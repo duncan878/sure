@@ -7,6 +7,7 @@ class ExtractReceiptDetailsJob < ApplicationJob
     details = Receipt::DetailsParser.call(Receipt::TextExtractor.call(receipt))
     receipt.update!(
       extraction_status: "complete",
+      suggested_name: details[:name],
       suggested_purchased_on: details[:date],
       suggested_amount: details[:amount]
     )

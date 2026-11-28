@@ -77,7 +77,8 @@ class ReceiptsControllerTest < ActionDispatch::IntegrationTest
 
   test "keeps OCR suggestions unconfirmed until explicitly accepted" do
     receipt = @user.family.receipts.create!(
-      user: @user, name: "New receipt", extraction_status: "complete",
+      user: @user, name: "profile_image.png", extraction_status: "complete",
+      suggested_name: "BUNNINGS WAREHOUSE",
       suggested_purchased_on: Date.new(2026, 7, 5), suggested_amount: 27.45,
       file: fixture_file_upload("profile_image.png", "image/png")
     )
@@ -86,13 +87,41 @@ class ReceiptsControllerTest < ActionDispatch::IntegrationTest
     patch receipt_path(receipt), params: { receipt: { financial_entity_id: "" } }
     assert_nil receipt.reload.recorded_amount
     assert_nil receipt.purchased_on
+    assert_equal "profile_image.png", receipt.name
 
     patch receipt_path(receipt), params: { receipt: { accept_suggestions: "1" } }
     assert_redirected_to receipts_path
     assert_equal BigDecimal("27.45"), receipt.reload.recorded_amount
     assert_equal Date.new(2026, 7, 5), receipt.purchased_on
+    assert_equal "BUNNINGS WAREHOUSE", receipt.name
     assert_equal "AUD", receipt.amount_currency
     assert_equal original_bytes, receipt.file.download
+  end
+
+  test "accepting OCR details does not replace a custom receipt name" do
+    receipt = @user.family.receipts.create!(
+      user: @user, name: "My notes", extraction_status: "complete",
+      suggested_name: "BUNNINGS WAREHOUSE", suggested_amount: 27.45,
+      file: fixture_file_upload("profile_image.png", "image/png")
+    )
+
+    patch receipt_path(receipt), params: { receipt: { accept_suggestions: "1" } }
+
+    assert_equal "My notes", receipt.reload.name
+    assert_equal BigDecimal("27.45"), receipt.recorded_amount
+  end
+
+  test "offers confirmation when local extraction finds only a name" do
+    receipt = @user.family.receipts.create!(
+      user: @user, name: "profile_image.png", extraction_status: "complete",
+      suggested_name: "BUNNINGS WAREHOUSE",
+      file: fixture_file_upload("profile_image.png", "image/png")
+    )
+
+    get receipts_path
+
+    assert_response :success
+    assert_select "form[action='#{receipt_path(receipt)}'] button", text: /Confirm suggested details/
   end
 
   test "queues reading for an existing receipt without changing its evidence" do
