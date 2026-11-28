@@ -5,10 +5,9 @@ export LC_ALL
 
 root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 compose="$root/compose.family-dev.yml"
-backup_dir="$root/backups/$(date -u +%Y-%m-%d_%H%M%S)"
-
 umask 077
-mkdir -p "$backup_dir"
+mkdir -p "$root/backups"
+backup_dir=$(mktemp -d "$root/backups/$(date -u +%Y-%m-%d_%H%M%S).XXXXXX")
 
 docker compose -f "$compose" exec -T db pg_dump -U sure_dev -d sure_family_dev -Fc > "$backup_dir/db.dump"
 docker compose -f "$compose" exec -T -e LC_ALL=C web tar -C /rails/storage -czf - . > "$backup_dir/storage.tar.gz"
