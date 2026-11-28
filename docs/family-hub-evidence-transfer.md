@@ -3,7 +3,8 @@
 Sure's normal family export ZIP includes `evidence/manifest.json` and original
 receipt, transaction attachment, account statement and locally retained family
 document files under `evidence/`. The manifest carries financial entities,
-account and transaction assignments, receipt notes, dates and source links.
+account ownership, account activity defaults, transaction assignments, receipt
+notes, dates and source links.
 Keep the ZIP private because it contains financial data and documents.
 
 To move records between isolated installations:
@@ -23,8 +24,9 @@ The command verifies every available evidence file before writing records. It
 reuses financial entities with the same name and type and can be rerun without
 duplicating identical evidence. The target user becomes a receipt's uploader
 when the original user ID is absent. A completed Sure import session reconnects
-account and transaction allocations, receipt matches, transaction attachments
-and statement account links after Sure assigns new IDs. Without those mappings,
+account ownership and activity defaults, transaction allocations, receipt
+matches, transaction attachments and statement account links after Sure assigns
+new IDs. Without those mappings,
 the command reports unresolved IDs and keeps receipts unmatched for later review.
 Conflicting evidence or entity assignments stop the import.
 

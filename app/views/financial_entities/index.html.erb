@@ -46,15 +46,27 @@
   </section>
 
   <section class="bg-container rounded-xl shadow-border-xs p-4 space-y-3">
-    <h2 class="text-primary font-medium"><%= t("sure_family.entities.account_defaults") %></h2>
+    <h2 class="text-primary font-medium"><%= t("sure_family.entities.account_assignments") %></h2>
     <% @accounts.each do |account| %>
       <%= form_with url: account_financial_entity_path(account), method: :patch, class: "border-b border-primary py-3 space-y-2" do %>
-        <%= label_tag "account_entity_#{account.id}", account.name, class: "block text-sm text-primary" %>
-        <div class="flex gap-2">
-          <%= select_tag :financial_entity_id,
-            options_for_select([[t("sure_family.entities.unassigned"), ""]] + @entities.map { |entity| [entity.name, entity.id] }, account.financial_entity_id),
-            id: "account_entity_#{account.id}", disabled: !account.permission_for(Current.user).in?([:owner, :full_control]),
-            class: "grow rounded-lg border border-secondary bg-container text-primary p-2" %>
+        <p class="text-sm text-primary"><%= account.name %></p>
+        <div class="grid gap-2 sm:grid-cols-2">
+          <div>
+            <%= label_tag "account_owner_entity_#{account.id}", t("sure_family.entities.account_owner"), class: "block text-sm text-secondary" %>
+            <%= select_tag :owner_financial_entity_id,
+              options_for_select([[t("sure_family.entities.unassigned"), ""]] + @entities.map { |entity| [entity.name, entity.id] }, account.owner_financial_entity_id),
+              id: "account_owner_entity_#{account.id}", disabled: !account.permission_for(Current.user).in?([:owner, :full_control]),
+              class: "w-full rounded-lg border border-secondary bg-container text-primary p-2" %>
+          </div>
+          <div>
+            <%= label_tag "account_entity_#{account.id}", t("sure_family.entities.account_default_activity"), class: "block text-sm text-secondary" %>
+            <%= select_tag :financial_entity_id,
+              options_for_select([[t("sure_family.entities.unassigned"), ""]] + @entities.map { |entity| [entity.name, entity.id] }, account.financial_entity_id),
+              id: "account_entity_#{account.id}", disabled: !account.permission_for(Current.user).in?([:owner, :full_control]),
+              class: "w-full rounded-lg border border-secondary bg-container text-primary p-2" %>
+          </div>
+        </div>
+        <div>
           <% if account.permission_for(Current.user).in?([:owner, :full_control]) %>
             <%= render DS::Button.new(text: t("sure_family.entities.save_assignment"), type: :submit) %>
           <% end %>

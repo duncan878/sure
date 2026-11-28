@@ -1,0 +1,14 @@
+<%# locals: (accounts:) %>
+<section class="space-y-3 mt-6">
+  <h2 class="text-lg font-medium text-primary"><%= t("sure_family.entities.owned_accounts") %></h2>
+  <% if accounts.any? %>
+    <%= render DS::Table.new(rows: accounts, label: t("sure_family.entities.owned_accounts")) do |table| %>
+      <% table.with_column(t("sure_family.entities.name")) do |account| %>
+        <%= link_to account.name, account_path(account), class: "text-primary underline" %>
+      <% end %>
+      <% table.with_column(t("sure_family.entities.balance"), numeric: true, class: "privacy-sensitive") { |account| format_money(account.balance_money) } %>
+    <% end %>
+  <% else %>
+    <p class="text-sm text-secondary"><%= t("sure_family.entities.no_owned_accounts") %></p>
+  <% end %>
+</section>

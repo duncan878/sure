@@ -12,6 +12,7 @@ class FinancialEntitiesController < ApplicationController
   def show
     @entity = Current.family.financial_entities.find(params[:id])
     @report = FinancialEntity::FinancialYearReport.new(entity: @entity, user: Current.user, start_year: selected_financial_year)
+    @owned_accounts = Current.user.accessible_accounts.where(owner_financial_entity_id: @entity.id).order(:name)
     render layout: "settings"
   end
 

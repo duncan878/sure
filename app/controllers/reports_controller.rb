@@ -30,6 +30,7 @@ class ReportsController < ApplicationController
     if params[:financial_entity_id].present?
       @entity = Current.family.financial_entities.find(params[:financial_entity_id])
       @report = FinancialEntity::FinancialYearReport.new(entity: @entity, user: Current.user, start_year: selected_financial_year)
+      @owned_accounts = Current.user.accessible_accounts.where(owner_financial_entity_id: @entity.id).order(:name)
       @breadcrumbs = [ [ t("breadcrumbs.home"), root_path ], [ t("breadcrumbs.reports"), nil ] ]
       return render :entity
     end

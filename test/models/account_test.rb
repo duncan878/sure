@@ -10,6 +10,14 @@ class AccountTest < ActiveSupport::TestCase
     @member = users(:family_member)
   end
 
+  test "account owner entity must belong to the account family" do
+    other_entity = families(:empty).financial_entities.create!(name: "Other family", kind: "personal")
+    @account.owner_financial_entity = other_entity
+
+    assert_not @account.valid?
+    assert_includes @account.errors[:owner_financial_entity], "is invalid"
+  end
+
   test "negative_positions lists calculated positions below zero" do
     account = accounts(:investment)
     msft = securities(:msft)

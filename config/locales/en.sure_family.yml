@@ -19,9 +19,12 @@ en:
       amount: "Amount"
       uncategorized: "Uncategorized"
       no_activity: "No activity in this financial year."
+      owned_accounts: "Accounts owned by this entity"
+      balance: "Balance"
+      no_owned_accounts: "No accounts have been assigned to this owner entity."
       back: "Back to financial entities"
       title: Financial entities
-      description: Assign the financial activity separately from who owns or paid from the account. A transaction assignment takes priority over its account default.
+      description: Record the financial entity that owns each account, set a default entity for its activity, and override individual transactions when their activity belongs elsewhere. Tax treatment is separate.
       add: Add entity
       name: Name
       kind: Type
@@ -33,6 +36,9 @@ en:
         household: Household
       empty: No financial entities yet.
       account_defaults: Account defaults
+      account_assignments: Account ownership and activity defaults
+      account_owner: Account owner entity
+      account_default_activity: Default activity entity
       transaction_entity: Transaction entity
       account_default: Use account default
       unassigned: Unassigned

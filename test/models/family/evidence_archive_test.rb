@@ -81,6 +81,7 @@ class Family::EvidenceArchiveTest < ActiveSupport::TestCase
     source_transaction = transactions(:one)
     source_account = source_transaction.entry.account
     source_account.update!(financial_entity: entity)
+    source_account.update!(owner_financial_entity: entity)
     source_transaction.update!(financial_entity: entity)
     receipt = create_receipt(@source, @source_user, entity, source_transaction, "mapped receipt bytes")
 
@@ -101,9 +102,11 @@ class Family::EvidenceArchiveTest < ActiveSupport::TestCase
       result = Family::EvidenceArchive.new(@target).import_from(zipfile, user: @target_user, import_session: session)
 
       assert_equal 1, result[:account_assignments_applied]
+      assert_equal 1, result[:account_owner_assignments_applied]
       assert_equal 1, result[:transaction_assignments_applied]
       assert_equal 0, result[:receipt_matches_unresolved]
       assert_equal "Business activity", target_account.reload.financial_entity.name
+      assert_equal "Business activity", target_account.reload.owner_financial_entity.name
       assert_equal "Business activity", target_transaction.reload.financial_entity.name
       assert_equal target_transaction, @target.receipts.find(receipt.id).matched_transaction
     end
@@ -170,7 +173,7 @@ class Family::EvidenceArchiveTest < ActiveSupport::TestCase
 
     Zip::File.open_buffer(Family::DataExporter.new(@source).generate_export) do |zipfile|
       manifest = JSON.parse(zipfile.read(Family::EvidenceArchive::MANIFEST_PATH))
-      assert_equal 3, manifest.fetch("version")
+      assert_equal 4, manifest.fetch("version")
       assert_equal "original invoice bytes", zipfile.read("evidence/transaction_attachments/#{source_attachment_id}")
 
       result = Family::EvidenceArchive.new(@target).import_from(zipfile, user: @target_user, import_session: session)

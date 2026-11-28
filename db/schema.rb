@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_11_28_000001) do
+ActiveRecord::Schema[8.1].define(version: 2026_11_28_010000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pgcrypto"
@@ -119,6 +119,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_28_000001) do
     t.string "subtype"
     t.datetime "updated_at", null: false
     t.uuid "financial_entity_id"
+    t.uuid "owner_financial_entity_id"
     t.index ["accountable_id", "accountable_type"], name: "index_accounts_on_accountable_id_and_accountable_type"
     t.index ["accountable_type"], name: "index_accounts_on_accountable_type"
     t.index ["currency"], name: "index_accounts_on_currency"
@@ -128,6 +129,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_28_000001) do
     t.index ["family_id", "status", "accountable_type"], name: "index_accounts_on_family_id_status_accountable_type"
     t.index ["financial_entity_id"], name: "index_accounts_on_financial_entity_id"
     t.index ["import_id"], name: "index_accounts_on_import_id"
+    t.index ["owner_financial_entity_id"], name: "index_accounts_on_owner_financial_entity_id"
     t.index ["owner_id"], name: "index_accounts_on_owner_id"
     t.index ["plaid_account_id"], name: "index_accounts_on_plaid_account_id"
     t.index ["simplefin_account_id"], name: "index_accounts_on_simplefin_account_id"
@@ -3212,6 +3214,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_28_000001) do
   add_foreign_key "account_statements", "families", on_delete: :cascade
   add_foreign_key "accounts", "families"
   add_foreign_key "accounts", "financial_entities", column: ["financial_entity_id", "family_id"], primary_key: ["id", "family_id"]
+  add_foreign_key "accounts", "financial_entities", column: ["owner_financial_entity_id", "family_id"], primary_key: ["id", "family_id"]
   add_foreign_key "accounts", "imports"
   add_foreign_key "accounts", "plaid_accounts"
   add_foreign_key "accounts", "simplefin_accounts"

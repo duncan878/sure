@@ -5,7 +5,9 @@ class FinancialEntityAssignmentsController < ApplicationController
     account = Current.user.accessible_accounts.find(params[:id])
     return head :forbidden unless account.permission_for(Current.user).in?([ :owner, :full_control ])
 
-    account.update!(financial_entity: selected_entity)
+    assignments = { financial_entity: selected_entity }
+    assignments[:owner_financial_entity] = selected_owner_entity if params.key?(:owner_financial_entity_id)
+    account.update!(assignments)
     redirect_back_or_to financial_entities_path, notice: t("sure_family.entities.assignment_saved"), status: :see_other
   end
 
@@ -20,6 +22,11 @@ class FinancialEntityAssignmentsController < ApplicationController
 
     def selected_entity
       id = params[:financial_entity_id]
+      Current.family.financial_entities.find(id) if id.present?
+    end
+
+    def selected_owner_entity
+      id = params[:owner_financial_entity_id]
       Current.family.financial_entities.find(id) if id.present?
     end
 end

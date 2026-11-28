@@ -100,10 +100,13 @@ class Family::EvidenceArchive
     end
 
     manifest = {
-      version: 3,
+      version: 4,
       source_family_id: @family.id,
       financial_entities: @family.financial_entities.order(:id).map { |entity| entity.as_json(only: %w[id name kind]) },
       account_assignments: @family.accounts.where.not(financial_entity_id: nil).order(:id).pluck(:id, :financial_entity_id).map do |account_id, entity_id|
+        { account_id: account_id, financial_entity_id: entity_id }
+      end,
+      account_owner_assignments: @family.accounts.where.not(owner_financial_entity_id: nil).order(:id).pluck(:id, :owner_financial_entity_id).map do |account_id, entity_id|
         { account_id: account_id, financial_entity_id: entity_id }
       end,
       transaction_assignments: @family.transactions.where.not(financial_entity_id: nil).order(:id).pluck(:id, :financial_entity_id).map do |transaction_id, entity_id|
@@ -150,7 +153,9 @@ class Family::EvidenceArchive
     }
     summary.merge!(transaction_attachments_created: 0, transaction_attachments_existing: 0,
                    transaction_attachments_unresolved: 0, unresolved_attachment_ids: [])
-    summary.merge!(statements_created: 0, statements_existing: 0, statement_accounts_unresolved: [],
+    summary.merge!(account_owner_assignments_applied: 0, account_owner_assignments_unresolved: 0,
+                   unresolved_account_owner_ids: [],
+                   statements_created: 0, statements_existing: 0, statement_accounts_unresolved: [],
                    statement_suggested_accounts_unresolved: [],
                    family_documents_created: 0, family_documents_existing: 0,
                    family_documents_unavailable: [], family_document_statements_unresolved: [])
@@ -158,6 +163,7 @@ class Family::EvidenceArchive
     ActiveRecord::Base.transaction do
       entity_map = import_entities(manifest.fetch("financial_entities"), summary)
       import_assignments(manifest.fetch("account_assignments"), :accounts, :account_id, entity_map, summary)
+      import_owner_assignments(manifest.fetch("account_owner_assignments", []), entity_map, summary)
       import_assignments(manifest.fetch("transaction_assignments"), :transactions, :transaction_id, entity_map, summary)
       import_receipts(zipfile, manifest.fetch("receipts"), entity_map, user, summary)
       import_transaction_attachments(zipfile, manifest.fetch("transaction_attachments", []), summary)
@@ -197,7 +203,7 @@ class Family::EvidenceArchive
     end
 
     def validate_manifest!(manifest)
-      raise Error, "Unsupported evidence archive" unless manifest.is_a?(Hash) && [ 1, 2, 3 ].include?(manifest["version"])
+      raise Error, "Unsupported evidence archive" unless manifest.is_a?(Hash) && [ 1, 2, 3, 4 ].include?(manifest["version"])
       validate_uuid!(manifest["source_family_id"])
 
       %w[financial_entities account_assignments transaction_assignments receipts].each do |key|
@@ -208,6 +214,9 @@ class Family::EvidenceArchive
       end
       if manifest["version"] >= 3 && (!manifest["account_statements"].is_a?(Array) || !manifest["family_documents"].is_a?(Array))
         raise Error, "Evidence manifest is missing statement or document records"
+      end
+      if manifest["version"] >= 4 && !manifest["account_owner_assignments"].is_a?(Array)
+        raise Error, "Evidence manifest is missing account_owner_assignments"
       end
 
       entity_ids = manifest.fetch("financial_entities").map do |entity|
@@ -220,8 +229,9 @@ class Family::EvidenceArchive
       entity_names = manifest.fetch("financial_entities").map { |entity| entity.fetch("name") }
       raise Error, "Duplicate financial entity name" unless entity_names.uniq.size == entity_names.size
 
-      { "account_assignments" => "account_id", "transaction_assignments" => "transaction_id" }.each do |key, id_key|
-        manifest.fetch(key).each do |assignment|
+      { "account_assignments" => "account_id", "account_owner_assignments" => "account_id",
+        "transaction_assignments" => "transaction_id" }.each do |key, id_key|
+        manifest.fetch(key, []).each do |assignment|
           validate_uuid!(assignment[id_key])
           raise Error, "Unknown financial entity in assignment" unless entity_ids.include?(assignment["financial_entity_id"])
         end
@@ -406,6 +416,27 @@ class Family::EvidenceArchive
         if record.financial_entity_id.nil?
           record.update!(financial_entity: entity)
           summary[applied_key] += 1
+        end
+      end
+    end
+
+    def import_owner_assignments(assignments, entity_map, summary)
+      assignments.each do |data|
+        account = target_record(:accounts, "Account", data.fetch("account_id"))
+        unless account
+          summary[:account_owner_assignments_unresolved] += 1
+          summary[:unresolved_account_owner_ids] << data.fetch("account_id")
+          next
+        end
+
+        entity = entity_map.fetch(data.fetch("financial_entity_id"))
+        if account.owner_financial_entity_id.present? && account.owner_financial_entity_id != entity.id
+          raise Error, "Account owner assignment conflicts with target"
+        end
+
+        if account.owner_financial_entity_id.nil?
+          account.update!(owner_financial_entity: entity)
+          summary[:account_owner_assignments_applied] += 1
         end
       end
     end

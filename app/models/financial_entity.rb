@@ -3,6 +3,7 @@ class FinancialEntity < ApplicationRecord
 
   belongs_to :family
   has_many :accounts, dependent: :nullify
+  has_many :owned_accounts, class_name: "Account", foreign_key: :owner_financial_entity_id, dependent: :nullify
   has_many :transactions, dependent: :nullify
   has_many :receipts, dependent: :nullify
 
