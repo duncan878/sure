@@ -1,9 +1,10 @@
 # Family hub evidence transfer
 
-Sure's normal family export ZIP now includes `evidence/manifest.json` and each
-receipt's original bytes under `evidence/receipts/`. The manifest carries
-financial entities, account and transaction entity assignments, receipt notes,
-dates and source links. Keep the ZIP private because it contains financial data.
+Sure's normal family export ZIP includes `evidence/manifest.json` and original
+receipt, transaction attachment, account statement and locally retained family
+document files under `evidence/`. The manifest carries financial entities,
+account and transaction assignments, receipt notes, dates and source links.
+Keep the ZIP private because it contains financial data and documents.
 
 To move records between isolated installations:
 
@@ -18,11 +19,18 @@ To move records between isolated installations:
    bin/import-family-evidence TARGET_FAMILY_ID TARGET_USER_ID /path/to/sure_export.zip [SURE_IMPORT_SESSION_ID]
    ```
 
-The command verifies every receipt file before writing records. It reuses
-financial entities with the same name and type, preserves receipt bytes and
-dates, and can be rerun without duplicating identical receipts. The target user
-becomes the uploader when the original user ID is absent. A completed Sure import
-session lets the command reconnect account allocations, transaction allocations
-and receipt matches after Sure assigns new IDs. Without those mappings, the
-command reports unresolved source IDs and keeps receipts unmatched for later review.
-Conflicting entity types, assignments or receipt IDs stop the import.
+The command verifies every available evidence file before writing records. It
+reuses financial entities with the same name and type and can be rerun without
+duplicating identical evidence. The target user becomes a receipt's uploader
+when the original user ID is absent. A completed Sure import session reconnects
+account and transaction allocations, receipt matches, transaction attachments
+and statement account links after Sure assigns new IDs. Without those mappings,
+the command reports unresolved IDs and keeps receipts unmatched for later review.
+Conflicting evidence or entity assignments stop the import.
+
+Imported family documents retain their files and statement links but start in
+`pending` status because vector search indexes and provider file IDs are not
+portable. Older statement-backed documents without a local file use their
+statement's original upload. Older direct vector uploads whose original bytes
+were never retained are listed under `family_documents_unavailable`; those
+files cannot be recovered from the export and must be sourced separately.

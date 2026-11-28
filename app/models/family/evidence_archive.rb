@@ -7,7 +7,16 @@ class Family::EvidenceArchive
   MANIFEST_PATH = "evidence/manifest.json"
   RECEIPT_PATH = "evidence/receipts"
   TRANSACTION_ATTACHMENT_PATH = "evidence/transaction_attachments"
-  MAX_MANIFEST_SIZE = 5.megabytes
+  STATEMENT_PATH = "evidence/account_statements"
+  FAMILY_DOCUMENT_PATH = "evidence/family_documents"
+  MAX_MANIFEST_SIZE = 25.megabytes
+  MAX_DOCUMENT_SIZE = 25.megabytes
+  STATEMENT_ATTRIBUTES = %w[
+    id filename content_type byte_size checksum content_sha256 source upload_status review_status
+    currency period_start_on period_end_on opening_balance closing_balance parser_confidence
+    match_confidence sanitized_parser_output institution_name_hint account_name_hint account_last4_hint
+    created_at updated_at
+  ].freeze
   UUID = /\A[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\z/
 
   def initialize(family)
@@ -60,8 +69,38 @@ class Family::EvidenceArchive
       end
     end
 
+    statements = @family.account_statements.with_attached_original_file.find_each.map do |statement|
+      raise Error, "Statement #{statement.id} has no original file" unless statement.original_file.attached?
+
+      bytes = statement.original_file.download
+      raise Error, "Statement #{statement.id} has incomplete file data" unless bytes.bytesize == statement.original_file.blob.byte_size
+
+      zipfile.put_next_entry(statement_path(statement.id))
+      zipfile.write(bytes)
+      statement.attributes.slice(*STATEMENT_ATTRIBUTES).merge(
+        "account_id" => statement.account_id,
+        "suggested_account_id" => statement.suggested_account_id,
+        "sha256" => Digest::SHA256.hexdigest(bytes)
+      )
+    end
+
+    documents = @family.family_documents.includes(:account_statement).with_attached_file.find_each.map do |document|
+      source_file = document.file if document.file.attached?
+      source_file ||= document.account_statement&.original_file if document.account_statement&.original_file&.attached?
+      row = document.attributes.slice("id", "filename", "content_type", "file_size", "metadata", "created_at", "updated_at")
+        .merge("account_statement_id" => document.account_statement_id, "file_available" => source_file.present?)
+      next row unless source_file
+
+      bytes = source_file.download
+      raise Error, "Family document #{document.id} has incomplete file data" unless bytes.bytesize == source_file.blob.byte_size
+
+      zipfile.put_next_entry(family_document_path(document.id))
+      zipfile.write(bytes)
+      row.merge("byte_size" => bytes.bytesize, "sha256" => Digest::SHA256.hexdigest(bytes))
+    end
+
     manifest = {
-      version: 2,
+      version: 3,
       source_family_id: @family.id,
       financial_entities: @family.financial_entities.order(:id).map { |entity| entity.as_json(only: %w[id name kind]) },
       account_assignments: @family.accounts.where.not(financial_entity_id: nil).order(:id).pluck(:id, :financial_entity_id).map do |account_id, entity_id|
@@ -71,7 +110,9 @@ class Family::EvidenceArchive
         { transaction_id: transaction_id, financial_entity_id: entity_id }
       end,
       receipts: receipts,
-      transaction_attachments: transaction_attachments
+      transaction_attachments: transaction_attachments,
+      account_statements: statements,
+      family_documents: documents
     }
 
     zipfile.put_next_entry(MANIFEST_PATH)
@@ -90,6 +131,8 @@ class Family::EvidenceArchive
     validate_manifest!(manifest)
     validate_files!(zipfile, manifest.fetch("receipts"))
     validate_transaction_attachment_files!(zipfile, manifest.fetch("transaction_attachments", []))
+    validate_statement_files!(zipfile, manifest.fetch("account_statements", []))
+    validate_family_document_files!(zipfile, manifest.fetch("family_documents", []))
 
     summary = {
       entities_created: 0,
@@ -107,6 +150,10 @@ class Family::EvidenceArchive
     }
     summary.merge!(transaction_attachments_created: 0, transaction_attachments_existing: 0,
                    transaction_attachments_unresolved: 0, unresolved_attachment_ids: [])
+    summary.merge!(statements_created: 0, statements_existing: 0, statement_accounts_unresolved: [],
+                   statement_suggested_accounts_unresolved: [],
+                   family_documents_created: 0, family_documents_existing: 0,
+                   family_documents_unavailable: [], family_document_statements_unresolved: [])
 
     ActiveRecord::Base.transaction do
       entity_map = import_entities(manifest.fetch("financial_entities"), summary)
@@ -114,6 +161,8 @@ class Family::EvidenceArchive
       import_assignments(manifest.fetch("transaction_assignments"), :transactions, :transaction_id, entity_map, summary)
       import_receipts(zipfile, manifest.fetch("receipts"), entity_map, user, summary)
       import_transaction_attachments(zipfile, manifest.fetch("transaction_attachments", []), summary)
+      statement_map = import_statements(zipfile, manifest.fetch("account_statements", []), summary)
+      import_family_documents(zipfile, manifest.fetch("family_documents", []), statement_map, summary)
     end
 
     summary
@@ -129,6 +178,14 @@ class Family::EvidenceArchive
       "#{TRANSACTION_ATTACHMENT_PATH}/#{id}"
     end
 
+    def statement_path(id)
+      "#{STATEMENT_PATH}/#{id}"
+    end
+
+    def family_document_path(id)
+      "#{FAMILY_DOCUMENT_PATH}/#{id}"
+    end
+
     def read_manifest(zipfile)
       entry = zipfile.find_entry(MANIFEST_PATH)
       raise Error, "Evidence manifest is missing" unless entry
@@ -140,14 +197,17 @@ class Family::EvidenceArchive
     end
 
     def validate_manifest!(manifest)
-      raise Error, "Unsupported evidence archive" unless manifest.is_a?(Hash) && [ 1, 2 ].include?(manifest["version"])
+      raise Error, "Unsupported evidence archive" unless manifest.is_a?(Hash) && [ 1, 2, 3 ].include?(manifest["version"])
       validate_uuid!(manifest["source_family_id"])
 
       %w[financial_entities account_assignments transaction_assignments receipts].each do |key|
         raise Error, "Evidence manifest is missing #{key}" unless manifest[key].is_a?(Array)
       end
-      if manifest["version"] == 2 && !manifest["transaction_attachments"].is_a?(Array)
+      if manifest["version"] >= 2 && !manifest["transaction_attachments"].is_a?(Array)
         raise Error, "Evidence manifest is missing transaction_attachments"
+      end
+      if manifest["version"] >= 3 && (!manifest["account_statements"].is_a?(Array) || !manifest["family_documents"].is_a?(Array))
+        raise Error, "Evidence manifest is missing statement or document records"
       end
 
       entity_ids = manifest.fetch("financial_entities").map do |entity|
@@ -203,6 +263,34 @@ class Family::EvidenceArchive
         attachment["id"]
       end
       raise Error, "Duplicate transaction attachment" unless attachment_ids.uniq.size == attachment_ids.size
+
+      statement_ids = manifest.fetch("account_statements", []).map do |statement|
+        validate_uuid!(statement["id"])
+        validate_uuid!(statement["account_id"]) if statement["account_id"].present?
+        validate_uuid!(statement["suggested_account_id"]) if statement["suggested_account_id"].present?
+        unless statement["filename"].is_a?(String) && statement["filename"].present? &&
+               AccountStatement::ALLOWED_CONTENT_TYPES.include?(statement["content_type"]) &&
+               statement["byte_size"].is_a?(Integer) && statement["byte_size"].between?(1, AccountStatement::MAX_FILE_SIZE) &&
+               statement["sha256"].to_s.match?(/\A[0-9a-f]{64}\z/)
+          raise Error, "Invalid statement metadata"
+        end
+        statement["id"]
+      end
+      raise Error, "Duplicate statement" unless statement_ids.uniq.size == statement_ids.size
+
+      document_ids = manifest.fetch("family_documents", []).map do |document|
+        validate_uuid!(document["id"])
+        validate_uuid!(document["account_statement_id"]) if document["account_statement_id"].present?
+        raise Error, "Invalid family document" unless document["filename"].is_a?(String) && document["filename"].present? && [ true, false ].include?(document["file_available"])
+        if document["file_available"]
+          unless document["byte_size"].is_a?(Integer) && document["byte_size"].between?(1, MAX_DOCUMENT_SIZE) &&
+                 document["sha256"].to_s.match?(/\A[0-9a-f]{64}\z/)
+            raise Error, "Invalid family document file metadata"
+          end
+        end
+        document["id"]
+      end
+      raise Error, "Duplicate family document" unless document_ids.uniq.size == document_ids.size
     rescue Date::Error, ArgumentError, TypeError
       raise Error, "Invalid evidence date or timestamp"
     end
@@ -251,6 +339,39 @@ class Family::EvidenceArchive
           raise Error, "Transaction attachment file checksum mismatch"
         end
       end
+    end
+
+    def validate_statement_files!(zipfile, statements)
+      statements.each do |statement|
+        validate_binary_file!(zipfile, statement_path(statement.fetch("id")), statement,
+                              AccountStatement::MAX_FILE_SIZE, "Statement")
+      end
+    end
+
+    def validate_family_document_files!(zipfile, documents)
+      documents.each do |document|
+        next unless document.fetch("file_available")
+
+        validate_binary_file!(zipfile, family_document_path(document.fetch("id")), document,
+                              MAX_DOCUMENT_SIZE, "Family document")
+      end
+    end
+
+    def validate_binary_file!(zipfile, path, data, max_size, label)
+      entry = zipfile.find_entry(path)
+      raise Error, "#{label} file is missing" unless entry
+      raise Error, "#{label} file is too large" if entry.size > max_size
+
+      digest = Digest::SHA256.new
+      size = 0
+      entry.get_input_stream do |stream|
+        while (chunk = stream.read(64.kilobytes))
+          size += chunk.bytesize
+          raise Error, "#{label} file is too large" if size > max_size
+          digest.update(chunk)
+        end
+      end
+      raise Error, "#{label} file checksum mismatch" unless size == data.fetch("byte_size") && digest.hexdigest == data.fetch("sha256")
     end
 
     def import_entities(entities, summary)
@@ -371,6 +492,78 @@ class Family::EvidenceArchive
         blob.save!
         transaction.attachments.attach(blob)
         summary[:transaction_attachments_created] += 1
+      end
+    end
+
+    def import_statements(zipfile, statements, summary)
+      statements.to_h do |data|
+        source_id = data.fetch("id")
+        account = target_record(:accounts, "Account", data["account_id"]) if data["account_id"].present?
+        suggested_account = target_record(:accounts, "Account", data["suggested_account_id"]) if data["suggested_account_id"].present?
+        summary[:statement_accounts_unresolved] << source_id if data["account_id"].present? && !account
+        if data["suggested_account_id"].present? && !suggested_account
+          summary[:statement_suggested_accounts_unresolved] << source_id
+        end
+        existing = AccountStatement.find_by(id: source_id)
+        if existing
+          unless existing.family_id == @family.id && existing.original_file.attached? &&
+                 existing.filename == data.fetch("filename") &&
+                 Digest::SHA256.hexdigest(existing.original_file.download) == data.fetch("sha256") &&
+                 existing.account_id == account&.id && existing.suggested_account_id == suggested_account&.id
+            raise Error, "Statement identifier conflicts with target"
+          end
+          summary[:statements_existing] += 1
+          next [ source_id, existing ]
+        end
+
+        statement = @family.account_statements.new(data.slice(*STATEMENT_ATTRIBUTES))
+        statement.account = account
+        statement.suggested_account = suggested_account
+        statement.original_file.attach(
+          io: StringIO.new(zipfile.read(statement_path(source_id))),
+          filename: data.fetch("filename"), content_type: data.fetch("content_type")
+        )
+        statement.save!
+        summary[:statements_created] += 1
+        [ source_id, statement ]
+      end
+    end
+
+    def import_family_documents(zipfile, documents, statement_map, summary)
+      documents.each do |data|
+        source_id = data.fetch("id")
+        unless data.fetch("file_available")
+          summary[:family_documents_unavailable] << source_id
+          next
+        end
+
+        statement = statement_map[data["account_statement_id"]] if data["account_statement_id"].present?
+        if data["account_statement_id"].present? && !statement
+          summary[:family_document_statements_unresolved] << source_id
+        end
+        existing = FamilyDocument.find_by(id: source_id)
+        if existing
+          unless existing.family_id == @family.id && existing.file.attached? &&
+                 existing.filename == data.fetch("filename") &&
+                 Digest::SHA256.hexdigest(existing.file.download) == data.fetch("sha256") &&
+                 existing.account_statement_id == statement&.id
+            raise Error, "Family document identifier conflicts with target"
+          end
+          summary[:family_documents_existing] += 1
+          next
+        end
+
+        document = @family.family_documents.new(
+          id: source_id, filename: data.fetch("filename"), content_type: data["content_type"],
+          file_size: data.fetch("byte_size"), metadata: data["metadata"] || {},
+          account_statement: statement, status: "pending", created_at: data["created_at"], updated_at: data["updated_at"]
+        )
+        document.file.attach(
+          io: StringIO.new(zipfile.read(family_document_path(source_id))),
+          filename: data.fetch("filename"), content_type: data["content_type"]
+        )
+        document.save!
+        summary[:family_documents_created] += 1
       end
     end
 

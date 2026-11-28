@@ -170,7 +170,7 @@ class Family::EvidenceArchiveTest < ActiveSupport::TestCase
 
     Zip::File.open_buffer(Family::DataExporter.new(@source).generate_export) do |zipfile|
       manifest = JSON.parse(zipfile.read(Family::EvidenceArchive::MANIFEST_PATH))
-      assert_equal 2, manifest.fetch("version")
+      assert_equal 3, manifest.fetch("version")
       assert_equal "original invoice bytes", zipfile.read("evidence/transaction_attachments/#{source_attachment_id}")
 
       result = Family::EvidenceArchive.new(@target).import_from(zipfile, user: @target_user, import_session: session)
@@ -203,6 +203,82 @@ class Family::EvidenceArchiveTest < ActiveSupport::TestCase
       end
     end
     assert_equal 0, @target.financial_entities.count
+  end
+
+  test "statement and family document files restore with their account and statement links" do
+    source_account = accounts(:depository)
+    statement = AccountStatement.create_from_upload!(
+      family: @source, account: source_account,
+      file: uploaded_file(filename: "statement.csv", content_type: "text/csv", content: "date,amount\n2026-07-01,12\n")
+    )
+    document = @source.family_documents.create!(
+      filename: "notes.txt", content_type: "text/plain", file_size: 13,
+      status: "ready", account_statement: statement, metadata: { "type" => "family_notes" }
+    )
+    document.file.attach(io: StringIO.new("private notes"), filename: "notes.txt", content_type: "text/plain")
+    statement_id = statement.id
+    document_id = document.id
+
+    target_account = @target.accounts.create!(
+      name: "Imported account", accountable: Depository.new, balance: 0, currency: "USD"
+    )
+    session = @target.import_sessions.create!(import_type: "SureImport", status: :complete)
+    session.source_mappings.create!(family: @target, source_type: "Account", source_id: source_account.id, target: target_account)
+
+    Zip::File.open_buffer(Family::DataExporter.new(@source).generate_export) do |zipfile|
+      assert_equal "date,amount\n2026-07-01,12\n", zipfile.read("evidence/account_statements/#{statement_id}")
+      assert_equal "private notes", zipfile.read("evidence/family_documents/#{document_id}")
+      document.destroy!
+      statement.destroy!
+
+      result = Family::EvidenceArchive.new(@target).import_from(zipfile, user: @target_user, import_session: session)
+      assert_equal 1, result[:statements_created]
+      assert_equal 1, result[:family_documents_created]
+      restored_statement = @target.account_statements.find(statement_id)
+      restored_document = @target.family_documents.find(document_id)
+      assert_equal target_account, restored_statement.account
+      assert_equal "date,amount\n2026-07-01,12\n", restored_statement.original_file.download
+      assert_equal restored_statement, restored_document.account_statement
+      assert_equal "private notes", restored_document.file.download
+      assert_equal "pending", restored_document.status
+
+      again = Family::EvidenceArchive.new(@target).import_from(zipfile, user: @target_user, import_session: session)
+      assert_equal 1, again[:statements_existing]
+      assert_equal 1, again[:family_documents_existing]
+    end
+  end
+
+  test "legacy vector document without a retained file is reported as unavailable" do
+    document = @source.family_documents.create!(filename: "old-direct-upload.txt", status: "ready")
+
+    Zip::File.open_buffer(Family::DataExporter.new(@source).generate_export) do |zipfile|
+      manifest = JSON.parse(zipfile.read(Family::EvidenceArchive::MANIFEST_PATH))
+      item = manifest.fetch("family_documents").find { |row| row.fetch("id") == document.id }
+      assert_equal false, item.fetch("file_available")
+      assert_nil zipfile.find_entry("evidence/family_documents/#{document.id}")
+
+      result = Family::EvidenceArchive.new(@target).import_from(zipfile, user: @target_user)
+      assert_includes result[:family_documents_unavailable], document.id
+      assert_not @target.family_documents.exists?(id: document.id)
+    end
+  end
+
+  test "legacy statement backed document recovers bytes from its original statement" do
+    statement = AccountStatement.create_from_upload!(
+      family: @source, account: accounts(:depository),
+      file: uploaded_file(filename: "legacy.csv", content_type: "text/csv", content: "date,amount\n2026-07-02,8\n")
+    )
+    document = @source.family_documents.create!(
+      filename: "legacy.csv", content_type: "text/csv", status: "ready", account_statement: statement
+    )
+    assert_not document.file.attached?
+
+    Zip::File.open_buffer(Family::DataExporter.new(@source).generate_export) do |zipfile|
+      manifest = JSON.parse(zipfile.read(Family::EvidenceArchive::MANIFEST_PATH))
+      item = manifest.fetch("family_documents").find { |row| row.fetch("id") == document.id }
+      assert_equal true, item.fetch("file_available")
+      assert_equal "date,amount\n2026-07-02,8\n", zipfile.read("evidence/family_documents/#{document.id}")
+    end
   end
 
   private

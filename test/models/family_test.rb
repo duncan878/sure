@@ -532,6 +532,7 @@ class FamilyTest < ActiveSupport::TestCase
     assert_not_nil document
     assert_equal({ "type" => "financial_document" }, document.metadata)
     assert_equal statement, document.reload.account_statement
+    assert_equal "hello", document.file.download
     assert_equal "vs_test123", family.reload.vector_store_id
   end
 
