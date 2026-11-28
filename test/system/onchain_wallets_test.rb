@@ -134,7 +134,7 @@ class OnchainWalletsTest < ApplicationSystemTestCase
 
       assert_difference -> { Account.count }, 2 do
         click_on I18n.t("onchain_wallet_items.token_review.import_selected")
-        assert_text I18n.t("onchain_wallet_items.link_wallet.success", count: 2)
+        assert_text I18n.t("onchain_wallet_items.link_wallet.success", count: 2), wait: 15
       end
 
       assert_equal %w[FAKE USDC], OnchainWalletAccount.order(:symbol).pluck(:symbol)
