@@ -22,4 +22,6 @@ tar -tzf "$backup_dir/storage.tar.gz" > /dev/null
   shasum -a 256 db.dump storage.tar.gz .env compose.family-dev.yml source-commit.txt > SHA256SUMS
 )
 
+"$root/bin/verify-family-dev-backup" "$backup_dir"
+
 printf 'Development backup: %s\n' "$backup_dir"
