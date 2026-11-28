@@ -19,6 +19,8 @@ class ReceiptsControllerTest < ActionDispatch::IntegrationTest
         receipt: {
           name: "Office supplies",
           purchased_on: Date.current,
+          recorded_amount: "42.35",
+          amount_currency: "AUD",
           file: fixture_file_upload("profile_image.png", "image/png")
         }
       }
@@ -29,6 +31,8 @@ class ReceiptsControllerTest < ActionDispatch::IntegrationTest
     assert receipt.file.attached?
     assert_equal @user, receipt.user
     assert_nil receipt.transaction_id
+    assert_equal BigDecimal("42.35"), receipt.recorded_amount
+    assert_equal "AUD", receipt.amount_currency
 
     patch receipt_path(receipt), params: { transaction_id: transactions(:one).id }
     assert_redirected_to receipts_path
@@ -62,6 +66,30 @@ class ReceiptsControllerTest < ActionDispatch::IntegrationTest
     receipt.update!(purchased_on: Date.current, suggested_purchased_on: Date.current - 30.days)
     get receipts_path
     assert_select "form[action='#{receipt_path(receipt)}'] input[name='transaction_id'][value='#{entry.entryable_id}']"
+
+    receipt.update!(recorded_amount: 13.20, suggested_amount: 99.99)
+    get receipts_path
+    assert_select "form[action='#{receipt_path(receipt)}'] input[name='transaction_id'][value='#{entry.entryable_id}']"
+  end
+
+  test "keeps OCR suggestions unconfirmed until explicitly accepted" do
+    receipt = @user.family.receipts.create!(
+      user: @user, name: "New receipt", extraction_status: "complete",
+      suggested_purchased_on: Date.new(2026, 7, 5), suggested_amount: 27.45,
+      file: fixture_file_upload("profile_image.png", "image/png")
+    )
+    original_bytes = receipt.file.download
+
+    patch receipt_path(receipt), params: { receipt: { financial_entity_id: "" } }
+    assert_nil receipt.reload.recorded_amount
+    assert_nil receipt.purchased_on
+
+    patch receipt_path(receipt), params: { receipt: { accept_suggestions: "1" } }
+    assert_redirected_to receipts_path
+    assert_equal BigDecimal("27.45"), receipt.reload.recorded_amount
+    assert_equal Date.new(2026, 7, 5), receipt.purchased_on
+    assert_equal "AUD", receipt.amount_currency
+    assert_equal original_bytes, receipt.file.download
   end
 
   test "queues reading for an existing receipt without changing its evidence" do
@@ -138,6 +166,10 @@ class ReceiptsControllerTest < ActionDispatch::IntegrationTest
 
     patch receipt_path(receipt), params: { receipt: { financial_entity_id: second.id } }
     assert_equal second, receipt.reload.financial_entity
+    patch receipt_path(receipt), params: { receipt: { recorded_amount: "18.75", amount_currency: "AUD", purchased_on: "2026-07-05", name: "Updated receipt" } }
+    assert_equal BigDecimal("18.75"), receipt.reload.recorded_amount
+    assert_equal Date.new(2026, 7, 5), receipt.purchased_on
+    assert_equal "Updated receipt", receipt.name
     assert_equal original_bytes, receipt.file.download
     assert_nil receipt.transaction_id
   end

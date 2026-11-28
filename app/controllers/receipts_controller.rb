@@ -30,11 +30,23 @@ class ReceiptsController < ApplicationController
   def update
     receipt = owned_receipts.find(params[:id])
     if params[:receipt].present?
+      if params.dig(:receipt, :accept_suggestions) == "1"
+        if receipt.update(
+          purchased_on: receipt.purchased_on || receipt.suggested_purchased_on,
+          recorded_amount: receipt.recorded_amount || receipt.suggested_amount
+        )
+          return redirect_to receipts_path, notice: t("sure_family.receipts.details_saved"), status: :see_other
+        end
+        return redirect_to receipts_path, alert: receipt.errors.full_messages.to_sentence, status: :see_other
+      end
+
       attributes = {}
       attributes[:financial_entity] = selected_entity if receipt_params.key?(:financial_entity_id)
-      attributes[:purchased_on] = receipt_params[:purchased_on] if receipt_params.key?(:purchased_on)
-      receipt.update!(attributes)
-      return redirect_to receipts_path, notice: t("sure_family.entities.assignment_saved"), status: :see_other
+      attributes.merge!(receipt_params.slice(:name, :purchased_on, :notes, :recorded_amount, :amount_currency))
+      if receipt.update(attributes)
+        return redirect_to receipts_path, notice: t("sure_family.receipts.details_saved"), status: :see_other
+      end
+      return redirect_to receipts_path, alert: receipt.errors.full_messages.to_sentence, status: :see_other
     end
 
     transaction = if params[:transaction_id].present?
@@ -60,7 +72,7 @@ class ReceiptsController < ApplicationController
     end
 
     def receipt_params
-      params.require(:receipt).permit(:name, :purchased_on, :notes, :financial_entity_id, :file)
+      params.require(:receipt).permit(:name, :purchased_on, :notes, :financial_entity_id, :file, :recorded_amount, :amount_currency)
     end
 
     def selected_entity

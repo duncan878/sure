@@ -1,0 +1,10 @@
+<div class="grid grid-cols-2 gap-2">
+  <div>
+    <%= form.label :recorded_amount, t("sure_family.receipts.amount"), class: "block text-sm text-secondary" %>
+    <%= form.number_field :recorded_amount, min: "0.0001", step: "0.0001", inputmode: "decimal", value: amount_value, placeholder: suggested_amount&.to_s("F"), class: "w-full rounded-lg border border-secondary bg-container text-primary p-2" %>
+  </div>
+  <div>
+    <%= form.label :amount_currency, t("sure_family.receipts.currency"), class: "block text-sm text-secondary" %>
+    <%= form.text_field :amount_currency, value: currency_value, required: true, maxlength: 3, autocapitalize: "characters", class: "w-full rounded-lg border border-secondary bg-container text-primary p-2" %>
+  </div>
+</div>

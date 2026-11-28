@@ -8,13 +8,27 @@ class Receipt < ApplicationRecord
   belongs_to :matched_transaction, class_name: "Transaction", foreign_key: :transaction_id, optional: true, inverse_of: :receipts
   has_one_attached :file
 
+  before_validation :normalize_amount_currency
+
   validates :name, presence: true
+  validates :recorded_amount, numericality: { greater_than: 0, less_than: 1_000_000_000_000 }, allow_nil: true
+  validate :amount_currency_is_supported
   validate :file_is_present_and_supported
   validate :associations_belong_to_family
 
   scope :unmatched, -> { where(transaction_id: nil) }
 
   private
+
+    def normalize_amount_currency
+      self.amount_currency = amount_currency.to_s.strip.upcase
+    end
+
+    def amount_currency_is_supported
+      errors.add(:amount_currency, :invalid) unless Money::Currency.new(amount_currency).iso_code == amount_currency
+    rescue Money::Currency::UnknownCurrencyError, ArgumentError
+      errors.add(:amount_currency, :invalid)
+    end
 
     def file_is_present_and_supported
       unless file.attached?

@@ -15,6 +15,7 @@ class Family::EvidenceArchiveTest < ActiveSupport::TestCase
     transaction = transactions(:one)
     transaction.update!(financial_entity: entity)
     receipt = create_receipt(@source, @source_user, entity, transaction, "portable receipt bytes")
+    receipt.update!(recorded_amount: BigDecimal("42.35"), amount_currency: "AUD")
     original_created_at = receipt.created_at
 
     export = Family::DataExporter.new(@source).generate_export
@@ -23,6 +24,8 @@ class Family::EvidenceArchiveTest < ActiveSupport::TestCase
       manifest = JSON.parse(zipfile.read(Family::EvidenceArchive::MANIFEST_PATH))
       assert_equal @source.id, manifest.fetch("source_family_id")
       assert_equal [ receipt.id ], manifest.fetch("receipts").map { |row| row.fetch("id") }
+      assert_equal "42.35", manifest.fetch("receipts").first.fetch("recorded_amount")
+      assert_equal "AUD", manifest.fetch("receipts").first.fetch("amount_currency")
       assert_equal "portable receipt bytes", zipfile.read("evidence/receipts/#{receipt.id}")
       assert_equal [ account.id ], manifest.fetch("account_assignments").map { |row| row.fetch("account_id") }
       assert_equal [ transaction.id ], manifest.fetch("transaction_assignments").map { |row| row.fetch("transaction_id") }
@@ -48,12 +51,44 @@ class Family::EvidenceArchiveTest < ActiveSupport::TestCase
       assert_equal original_created_at.to_i, imported.created_at.to_i
       assert_equal Date.new(2026, 7, 1), imported.purchased_on
       assert_equal "Synthetic purchase", imported.notes
+      assert_equal BigDecimal("42.35"), imported.recorded_amount
+      assert_equal "AUD", imported.amount_currency
 
       again = Family::EvidenceArchive.new(@target).import_from(zipfile, user: @target_user)
       assert_equal 0, again[:receipts_created]
       assert_equal 1, again[:receipts_existing]
       assert_equal 1, @target.receipts.where(id: receipt.id).count
     end
+  end
+
+  test "imports a previous evidence archive without confirmed receipt totals" do
+    receipt = create_receipt(@source, @source_user, nil, nil, "older receipt bytes")
+    export = Family::DataExporter.new(@source).generate_export
+    legacy = Zip::OutputStream.write_buffer do |output|
+      Zip::File.open_buffer(export) do |input|
+        input.each do |entry|
+          output.put_next_entry(entry.name)
+          if entry.name == Family::EvidenceArchive::MANIFEST_PATH
+            manifest = JSON.parse(input.read(entry.name))
+            manifest["version"] = 4
+            manifest["receipts"].each { |row| row.except!("recorded_amount", "amount_currency") }
+            output.write(manifest.to_json)
+          else
+            output.write(input.read(entry.name))
+          end
+        end
+      end
+    end
+
+    receipt.destroy!
+    Zip::File.open_buffer(legacy) do |zipfile|
+      Family::EvidenceArchive.new(@target).import_from(zipfile, user: @target_user)
+    end
+
+    imported = @target.receipts.find(receipt.id)
+    assert_nil imported.recorded_amount
+    assert_equal "AUD", imported.amount_currency
+    assert_equal "older receipt bytes", imported.file.download
   end
 
   test "missing evidence bytes reject the archive before creating entities" do
@@ -173,7 +208,7 @@ class Family::EvidenceArchiveTest < ActiveSupport::TestCase
 
     Zip::File.open_buffer(Family::DataExporter.new(@source).generate_export) do |zipfile|
       manifest = JSON.parse(zipfile.read(Family::EvidenceArchive::MANIFEST_PATH))
-      assert_equal 4, manifest.fetch("version")
+      assert_equal 5, manifest.fetch("version")
       assert_equal "original invoice bytes", zipfile.read("evidence/transaction_attachments/#{source_attachment_id}")
 
       result = Family::EvidenceArchive.new(@target).import_from(zipfile, user: @target_user, import_session: session)

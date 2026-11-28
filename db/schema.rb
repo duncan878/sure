@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_11_29_000000) do
+ActiveRecord::Schema[8.1].define(version: 2026_11_29_010000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pgcrypto"
@@ -2127,6 +2127,8 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_29_000000) do
     t.string "extraction_status", default: "unprocessed", null: false
     t.date "suggested_purchased_on"
     t.decimal "suggested_amount", precision: 19, scale: 4
+    t.decimal "recorded_amount", precision: 19, scale: 4
+    t.string "amount_currency", default: "AUD", null: false
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
     t.index ["family_id", "created_at"], name: "index_receipts_on_family_id_and_created_at"

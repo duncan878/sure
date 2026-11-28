@@ -40,6 +40,8 @@ class Family::EvidenceArchive
         transaction_id: receipt.transaction_id,
         name: receipt.name,
         purchased_on: receipt.purchased_on,
+        recorded_amount: receipt.recorded_amount&.to_s("F"),
+        amount_currency: receipt.amount_currency,
         notes: receipt.notes,
         created_at: receipt.created_at,
         updated_at: receipt.updated_at,
@@ -100,7 +102,7 @@ class Family::EvidenceArchive
     end
 
     manifest = {
-      version: 4,
+      version: 5,
       source_family_id: @family.id,
       financial_entities: @family.financial_entities.order(:id).map { |entity| entity.as_json(only: %w[id name kind]) },
       account_assignments: @family.accounts.where.not(financial_entity_id: nil).order(:id).pluck(:id, :financial_entity_id).map do |account_id, entity_id|
@@ -203,7 +205,7 @@ class Family::EvidenceArchive
     end
 
     def validate_manifest!(manifest)
-      raise Error, "Unsupported evidence archive" unless manifest.is_a?(Hash) && [ 1, 2, 3, 4 ].include?(manifest["version"])
+      raise Error, "Unsupported evidence archive" unless manifest.is_a?(Hash) && [ 1, 2, 3, 4, 5 ].include?(manifest["version"])
       validate_uuid!(manifest["source_family_id"])
 
       %w[financial_entities account_assignments transaction_assignments receipts].each do |key|
@@ -252,6 +254,7 @@ class Family::EvidenceArchive
         end
         raise Error, "Invalid receipt checksum" unless receipt["sha256"].to_s.match?(/\A[0-9a-f]{64}\z/)
         raise Error, "Invalid receipt notes" unless receipt["notes"].nil? || receipt["notes"].is_a?(String)
+        validate_receipt_total!(receipt) if manifest["version"] >= 5
 
         Date.iso8601(receipt["purchased_on"]) if receipt["purchased_on"].present?
         Time.iso8601(receipt["created_at"])
@@ -307,6 +310,20 @@ class Family::EvidenceArchive
 
     def validate_uuid!(value)
       raise Error, "Invalid evidence identifier" unless value.is_a?(String) && value.match?(UUID)
+    end
+
+    def validate_receipt_total!(receipt)
+      amount = receipt["recorded_amount"]
+      currency = receipt["amount_currency"]
+      unless receipt.key?("recorded_amount") &&
+             (amount.nil? || (amount.is_a?(String) && amount.match?(/\A(?:0|[1-9]\d{0,11})(?:\.\d{1,4})?\z/) && BigDecimal(amount).positive?))
+        raise Error, "Invalid receipt total"
+      end
+      unless currency.is_a?(String) && Money::Currency.new(currency).iso_code == currency
+        raise Error, "Invalid receipt currency"
+      end
+    rescue Money::Currency::UnknownCurrencyError, ArgumentError
+      raise Error, "Invalid receipt currency"
     end
 
     def validate_files!(zipfile, receipts)
@@ -449,8 +466,10 @@ class Family::EvidenceArchive
             raise Error, "Receipt identifier conflicts with target"
           end
           expected_entity_id = entity_map[data["financial_entity_id"]]&.id
+          expected_amount = BigDecimal(data["recorded_amount"]) if data["recorded_amount"].present?
           unless existing.name == data.fetch("name") && existing.purchased_on&.iso8601 == data["purchased_on"] &&
-                 existing.notes == data["notes"] && existing.financial_entity_id == expected_entity_id
+                 existing.notes == data["notes"] && existing.financial_entity_id == expected_entity_id &&
+                 existing.recorded_amount == expected_amount && existing.amount_currency == data.fetch("amount_currency", "AUD")
             raise Error, "Receipt metadata conflicts with target"
           end
           if data["transaction_id"].present?
@@ -479,6 +498,8 @@ class Family::EvidenceArchive
           matched_transaction: transaction,
           name: data.fetch("name"),
           purchased_on: data["purchased_on"],
+          recorded_amount: data["recorded_amount"],
+          amount_currency: data.fetch("amount_currency", "AUD"),
           notes: data["notes"],
           created_at: data.fetch("created_at"),
           updated_at: data.fetch("updated_at")

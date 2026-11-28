@@ -21,6 +21,7 @@
             <%= form.label :purchased_on, t("sure_family.receipts.date"), class: "block text-sm text-secondary" %>
             <%= form.date_field :purchased_on, class: "w-full rounded-lg border border-secondary bg-container text-primary p-2" %>
           </div>
+          <%= render "receipts/total_fields", form: form, amount_value: nil, currency_value: "AUD", suggested_amount: nil %>
           <div>
             <%= form.label :financial_entity_id, t("sure_family.entities.title"), class: "block text-sm text-secondary" %>
             <%= form.select :financial_entity_id, [[t("sure_family.entities.unassigned"), ""]] + @entities.map { |entity| [entity.name, entity.id] }, {}, class: "w-full rounded-lg border border-secondary bg-container text-primary p-2" %>
