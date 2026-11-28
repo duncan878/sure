@@ -1,0 +1,62 @@
+#!/bin/sh
+set -eu
+LC_ALL=C
+export LC_ALL
+
+root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+compose="$root/compose.family-dev.yml"
+backup_dir=${1:?Usage: bin/verify-family-dev-backup BACKUP_DIRECTORY}
+backup_dir=$(CDPATH= cd -- "$backup_dir" && pwd)
+restore_db="sure_family_restore_check_$$"
+restore_storage=$(mktemp -d "${TMPDIR:-/tmp}/sure-family-storage-restore.XXXXXX")
+
+cleanup() {
+  docker compose -f "$compose" exec -T db dropdb -U sure_dev --if-exists "$restore_db" >/dev/null 2>&1 || true
+  rm -rf "$restore_storage"
+}
+trap cleanup EXIT HUP INT TERM
+
+(cd "$backup_dir" && shasum -a 256 -c SHA256SUMS)
+
+docker compose -f "$compose" exec -T db createdb -U sure_dev "$restore_db"
+docker compose -f "$compose" exec -T db pg_restore -U sure_dev --no-owner --no-acl -d "$restore_db" < "$backup_dir/db.dump"
+
+tables=$(docker compose -f "$compose" exec -T db psql -U sure_dev -d "$restore_db" -Atc \
+  "SELECT tablename FROM pg_tables WHERE schemaname='public' AND tablename IN ('financial_entities', 'receipts') ORDER BY tablename")
+if [ "$tables" != "$(printf 'financial_entities\nreceipts')" ]; then
+  echo "Restored database is missing financial entity or receipt tables" >&2
+  exit 1
+fi
+
+migration=$(docker compose -f "$compose" exec -T db psql -U sure_dev -d "$restore_db" -Atc \
+  "SELECT version FROM schema_migrations WHERE version='20261128000000'")
+if [ "$migration" != 20261128000000 ]; then
+  echo "Restored database is missing the family hub migration" >&2
+  exit 1
+fi
+
+tar -xzf "$backup_dir/storage.tar.gz" -C "$restore_storage"
+
+docker compose -f "$compose" exec -T db psql -U sure_dev -d "$restore_db" -At -F '|' -c \
+  "SELECT key, checksum FROM active_storage_blobs WHERE service_name = 'local'" > "$restore_storage/blobs.tsv"
+while IFS='|' read -r key checksum; do
+  case "$key" in
+    ''|*[!a-zA-Z0-9]*) echo "Invalid restored storage key" >&2; exit 1 ;;
+  esac
+  first=$(printf '%s' "$key" | cut -c1-2)
+  second=$(printf '%s' "$key" | cut -c3-4)
+  file="$restore_storage/$first/$second/$key"
+  if [ ! -f "$file" ]; then
+    echo "Restored storage is missing a blob" >&2
+    exit 1
+  fi
+  actual_checksum=$(openssl dgst -md5 -binary "$file" | openssl base64 -A)
+  if [ "$actual_checksum" != "$checksum" ]; then
+    echo "Restored blob checksum does not match the database" >&2
+    exit 1
+  fi
+done < "$restore_storage/blobs.tsv"
+
+counts=$(docker compose -f "$compose" exec -T db psql -U sure_dev -d "$restore_db" -Atc \
+  "SELECT 'entities=' || (SELECT count(*) FROM financial_entities) || ', receipts=' || (SELECT count(*) FROM receipts) || ', files=' || (SELECT count(*) FROM active_storage_attachments)")
+printf 'Restore verified: %s\n' "$counts"

@@ -27,6 +27,7 @@ class ReceiptsControllerTest < ActionDispatch::IntegrationTest
     receipt = Receipt.order(:created_at).last
     assert_redirected_to receipts_path
     assert receipt.file.attached?
+    assert_equal @user, receipt.user
     assert_nil receipt.transaction_id
 
     patch receipt_path(receipt), params: { transaction_id: transactions(:one).id }
@@ -47,5 +48,28 @@ class ReceiptsControllerTest < ActionDispatch::IntegrationTest
     patch receipt_path(receipt), params: { transaction_id: transactions(:one).id }
     assert_response :not_found
     assert_nil receipt.reload.transaction_id
+  end
+
+  test "preserves a removed member's receipt for family admin recovery" do
+    member = @user.family.users.create!(
+      email: "removed-receipt-member@example.com", password: "Password1!", role: :member
+    )
+    receipt = member.family.receipts.new(user: member, name: "Orphaned evidence")
+    receipt.file.attach(io: StringIO.new("receipt image"), filename: "evidence.png", content_type: "image/png")
+    receipt.save!
+
+    member.purge
+
+    assert_nil receipt.reload.user_id
+    assert_equal "receipt image", receipt.file.download
+
+    get receipts_path
+    assert_response :success
+    assert_includes response.body, "Orphaned evidence"
+
+    sign_in users(:family_member)
+    get receipts_path
+    assert_response :success
+    assert_not_includes response.body, "Orphaned evidence"
   end
 end

@@ -26,6 +26,24 @@ class FamilyTest < ActiveSupport::TestCase
     assert_not Import.exists?(import.id)
   end
 
+  test "destroys receipt evidence before its user and financial entity" do
+    family = Family.create!(name: "Receipt cleanup", currency: "AUD")
+    user = family.users.create!(
+      email: "receipt-cleanup@example.com", password: "Password1!", role: :admin
+    )
+    entity = family.financial_entities.create!(name: "Household", kind: "household")
+    receipt = family.receipts.new(user: user, financial_entity: entity, name: "Test evidence")
+    receipt.file.attach(io: StringIO.new("test image"), filename: "evidence.png", content_type: "image/png")
+    receipt.save!
+
+    family.destroy!
+
+    assert_not Family.exists?(family.id)
+    assert_not Receipt.exists?(receipt.id)
+    assert_not User.exists?(user.id)
+    assert_not FinancialEntity.exists?(entity.id)
+  end
+
   test "missing_data_provider? is false under the keyless securities fallback" do
     family = Family.create!(name: "Fallback", currency: "USD")
     account = family.accounts.create!(name: "Brokerage", currency: "USD", balance: 0, accountable: Investment.new)

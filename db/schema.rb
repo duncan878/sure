@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_11_28_000000) do
+ActiveRecord::Schema[8.1].define(version: 2026_11_28_000001) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pgcrypto"
@@ -2116,7 +2116,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_28_000000) do
 
   create_table "receipts", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
     t.uuid "family_id", null: false
-    t.uuid "user_id", null: false
+    t.uuid "user_id"
     t.uuid "financial_entity_id"
     t.uuid "transaction_id"
     t.string "name", null: false
@@ -3348,7 +3348,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_28_000000) do
   add_foreign_key "receipts", "families"
   add_foreign_key "receipts", "financial_entities", column: ["financial_entity_id", "family_id"], primary_key: ["id", "family_id"]
   add_foreign_key "receipts", "transactions"
-  add_foreign_key "receipts", "users"
+  add_foreign_key "receipts", "users", on_delete: :nullify
   add_foreign_key "recurrence_rules", "recurring_transactions", on_delete: :cascade
   add_foreign_key "recurring_allocations", "entries", on_delete: :nullify
   add_foreign_key "recurring_allocations", "recurring_occurrences", column: ["recurring_occurrence_id", "currency"], primary_key: ["id", "currency"], name: "fk_recurring_allocations_currency_matches_occurrence", on_delete: :cascade

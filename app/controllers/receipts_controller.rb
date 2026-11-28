@@ -10,7 +10,8 @@ class ReceiptsController < ApplicationController
   end
 
   def create
-    receipt = owned_receipts.new(receipt_params.except(:financial_entity_id))
+    receipt = Current.family.receipts.new(receipt_params.except(:financial_entity_id))
+    receipt.user = Current.user
     receipt.name = receipt.file.filename.to_s if receipt.name.blank? && receipt.file.attached?
     receipt.financial_entity = selected_entity
     if receipt.save
@@ -32,7 +33,8 @@ class ReceiptsController < ApplicationController
   private
 
     def owned_receipts
-      Current.family.receipts.where(user: Current.user)
+      receipts = Current.family.receipts.where(user: Current.user)
+      Current.user.admin? ? receipts.or(Current.family.receipts.where(user_id: nil)) : receipts
     end
 
     def receipt_params

@@ -3,7 +3,7 @@ class Receipt < ApplicationRecord
   ALLOWED_CONTENT_TYPES = Transaction::ALLOWED_CONTENT_TYPES
 
   belongs_to :family
-  belongs_to :user
+  belongs_to :user, optional: true
   belongs_to :financial_entity, optional: true
   belongs_to :matched_transaction, class_name: "Transaction", foreign_key: :transaction_id, optional: true, inverse_of: :receipts
   has_one_attached :file
