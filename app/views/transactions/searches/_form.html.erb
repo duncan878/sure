@@ -10,7 +10,7 @@
     <%= form.select :financial_entity_id,
       [[t("sure_family.entities.all"), ""]] + Current.family.financial_entities.order(:name).pluck(:name, :id),
       { selected: @q[:financial_entity_id] },
-      { class: "w-full rounded-lg border border-secondary bg-container text-primary p-2", onchange: "this.form.requestSubmit()" } %>
+      { class: "w-full rounded-lg border border-secondary bg-container text-primary p-2", "data-auto-submit-form-target": "auto" } %>
   </div>
 
   <div class="flex gap-2 mb-4">
