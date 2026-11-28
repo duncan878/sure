@@ -1,0 +1,64 @@
+<%= content_for :page_title, t("sure_family.entities.title") %>
+
+<div class="space-y-6">
+  <p class="text-sm text-secondary"><%= t("sure_family.entities.description") %></p>
+
+  <% unless Current.user.guest? %>
+    <section class="bg-container rounded-xl shadow-border-xs p-4 space-y-3">
+      <h2 class="text-primary font-medium"><%= t("sure_family.entities.add") %></h2>
+      <%= form_with url: financial_entities_path, scope: :financial_entity, class: "space-y-3" do |form| %>
+        <div>
+          <%= form.label :name, t("sure_family.entities.name"), class: "block text-sm text-secondary" %>
+          <%= form.text_field :name, required: true, class: "w-full rounded-lg border border-secondary bg-container text-primary p-2" %>
+        </div>
+        <div>
+          <%= form.label :kind, t("sure_family.entities.kind"), class: "block text-sm text-secondary" %>
+          <%= form.select :kind, FinancialEntity::KINDS.map { |kind| [t("sure_family.entities.kinds.#{kind}"), kind] }, {}, class: "w-full rounded-lg border border-secondary bg-container text-primary p-2" %>
+        </div>
+        <%= render DS::Button.new(text: t("sure_family.entities.add"), type: :submit) %>
+      <% end %>
+    </section>
+  <% end %>
+
+  <section class="bg-container rounded-xl shadow-border-xs p-4 space-y-3">
+    <h2 class="text-primary font-medium"><%= t("sure_family.entities.title") %></h2>
+    <% if @entities.empty? %>
+      <p class="text-sm text-secondary"><%= t("sure_family.entities.empty") %></p>
+    <% else %>
+      <% @entities.each do |entity| %>
+        <div class="border-b border-primary py-2">
+          <% if Current.user.guest? %>
+            <p class="text-primary font-medium"><%= entity.name %></p>
+            <p class="text-sm text-secondary"><%= t("sure_family.entities.kinds.#{entity.kind}") %></p>
+          <% else %>
+            <%= form_with url: financial_entity_path(entity), method: :patch, scope: :financial_entity, class: "flex flex-wrap gap-2" do |form| %>
+              <%= form.text_field :name, value: entity.name, aria: { label: t("sure_family.entities.name") }, required: true, class: "grow rounded-lg border border-secondary bg-container text-primary p-2" %>
+              <%= form.select :kind, FinancialEntity::KINDS.map { |kind| [t("sure_family.entities.kinds.#{kind}"), kind] }, { selected: entity.kind }, class: "rounded-lg border border-secondary bg-container text-primary p-2" %>
+              <%= render DS::Button.new(text: t("sure_family.entities.save_assignment"), type: :submit) %>
+            <% end %>
+          <% end %>
+          <% fy_start = Date.new(Date.current.month >= 7 ? Date.current.year : Date.current.year - 1, 7, 1) %>
+          <%= link_to t("sure_family.entities.current_fy"), transactions_path(q: { financial_entity_id: entity.id, start_date: fy_start, end_date: fy_start.next_year - 1.day }), class: "text-sm text-primary underline" %>
+        </div>
+      <% end %>
+    <% end %>
+  </section>
+
+  <section class="bg-container rounded-xl shadow-border-xs p-4 space-y-3">
+    <h2 class="text-primary font-medium"><%= t("sure_family.entities.account_defaults") %></h2>
+    <% @accounts.each do |account| %>
+      <%= form_with url: account_financial_entity_path(account), method: :patch, class: "border-b border-primary py-3 space-y-2" do %>
+        <%= label_tag "account_entity_#{account.id}", account.name, class: "block text-sm text-primary" %>
+        <div class="flex gap-2">
+          <%= select_tag :financial_entity_id,
+            options_for_select([[t("sure_family.entities.unassigned"), ""]] + @entities.map { |entity| [entity.name, entity.id] }, account.financial_entity_id),
+            id: "account_entity_#{account.id}", disabled: !account.permission_for(Current.user).in?([:owner, :full_control]),
+            class: "grow rounded-lg border border-secondary bg-container text-primary p-2" %>
+          <% if account.permission_for(Current.user).in?([:owner, :full_control]) %>
+            <%= render DS::Button.new(text: t("sure_family.entities.save_assignment"), type: :submit) %>
+          <% end %>
+        </div>
+      <% end %>
+    <% end %>
+  </section>
+</div>

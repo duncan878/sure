@@ -1,0 +1,46 @@
+class ReceiptsController < ApplicationController
+  before_action :require_non_guest!
+
+  def index
+    @receipts = owned_receipts.includes(:financial_entity, :matched_transaction, file_attachment: :blob).order(created_at: :desc)
+    @entities = Current.family.financial_entities.order(:name)
+    @transactions = Current.annotatable_entries.where(entryable_type: "Transaction")
+      .includes(:account).order(date: :desc).limit(100)
+    render layout: "settings"
+  end
+
+  def create
+    receipt = owned_receipts.new(receipt_params.except(:financial_entity_id))
+    receipt.name = receipt.file.filename.to_s if receipt.name.blank? && receipt.file.attached?
+    receipt.financial_entity = selected_entity
+    if receipt.save
+      redirect_to receipts_path, notice: t("sure_family.receipts.saved"), status: :see_other
+    else
+      redirect_to receipts_path, alert: receipt.errors.full_messages.to_sentence, status: :see_other
+    end
+  end
+
+  def update
+    receipt = owned_receipts.find(params[:id])
+    transaction = if params[:transaction_id].present?
+      Current.annotatable_entries.where(entryable_type: "Transaction").find_by!(entryable_id: params[:transaction_id]).transaction
+    end
+    receipt.update!(matched_transaction: transaction)
+    redirect_to receipts_path, notice: t("sure_family.receipts.match_saved"), status: :see_other
+  end
+
+  private
+
+    def owned_receipts
+      Current.family.receipts.where(user: Current.user)
+    end
+
+    def receipt_params
+      params.require(:receipt).permit(:name, :purchased_on, :notes, :financial_entity_id, :file)
+    end
+
+    def selected_entity
+      id = receipt_params[:financial_entity_id]
+      Current.family.financial_entities.find(id) if id.present?
+    end
+end

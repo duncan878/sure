@@ -1,0 +1,44 @@
+en:
+  sure_family:
+    entities:
+      title: Financial entities
+      description: Assign the financial activity separately from who owns or paid from the account. A transaction assignment takes priority over its account default.
+      add: Add entity
+      name: Name
+      kind: Type
+      kinds:
+        personal: Personal
+        business: Business
+        trust: Trust
+        smsf: SMSF
+        household: Household
+      empty: No financial entities yet.
+      account_defaults: Account defaults
+      transaction_entity: Transaction entity
+      account_default: Use account default
+      unassigned: Unassigned
+      all: All entities
+      current_fy: View current financial year
+      effective: Effective entity
+      save_assignment: Save
+      created: Financial entity created.
+      updated: Financial entity updated.
+      assignment_saved: Financial entity assignment saved.
+    receipts:
+      title: Receipt inbox
+      description: Photograph or upload a receipt now. You can match it to a transaction later.
+      capture: Capture receipt
+      file: Photo or PDF
+      name: Description
+      name_hint: Optional; filename will be used
+      date: Purchase date
+      notes: Notes
+      save: Save receipt
+      saved: Receipt saved in the inbox.
+      inbox: Unmatched receipts
+      empty: No receipts yet.
+      matched: Matched
+      unmatched: Unmatched
+      open_file: Open receipt
+      match_to: Match to transaction
+      match_saved: Receipt match saved.

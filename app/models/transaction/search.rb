@@ -189,6 +189,7 @@ class Transaction::Search
   attribute :tags, array: true
   attribute :ai_status, array: true
   attribute :attachment_status, array: true
+  attribute :financial_entity_id, :string
   attribute :active_accounts_only, :boolean, default: true
 
   attr_reader :family, :accessible_account_ids
@@ -210,6 +211,13 @@ class Transaction::Search
       query = query.where(entries: { account_id: accessible_account_ids }) unless accessible_account_ids.nil?
 
       query = apply_active_accounts_filter(query, active_accounts_only)
+      if financial_entity_id.present?
+        query = if family.financial_entities.exists?(id: financial_entity_id)
+          query.where("COALESCE(transactions.financial_entity_id, accounts.financial_entity_id) = ?", financial_entity_id)
+        else
+          query.none
+        end
+      end
       query = self.class.apply_category_filter(query, categories, family)
       query = self.class.apply_type_filter(query, types)
       query = apply_status_filter(query, status)

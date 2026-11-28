@@ -1,0 +1,70 @@
+name: sure-family-dev
+
+x-rails-env: &rails-env
+  RAILS_ENV: production
+  SELF_HOSTED: "true"
+  RAILS_FORCE_SSL: "false"
+  RAILS_ASSUME_SSL: "false"
+  ALLOWED_HOSTS: localhost,127.0.0.1
+  SECRET_KEY_BASE: ${SECRET_KEY_BASE:?Set in .env}
+  ACTIVE_RECORD_ENCRYPTION_PRIMARY_KEY: ${ACTIVE_RECORD_ENCRYPTION_PRIMARY_KEY:?Set in .env}
+  ACTIVE_RECORD_ENCRYPTION_DETERMINISTIC_KEY: ${ACTIVE_RECORD_ENCRYPTION_DETERMINISTIC_KEY:?Set in .env}
+  ACTIVE_RECORD_ENCRYPTION_KEY_DERIVATION_SALT: ${ACTIVE_RECORD_ENCRYPTION_KEY_DERIVATION_SALT:?Set in .env}
+  POSTGRES_USER: sure_dev
+  POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set in .env}
+  POSTGRES_DB: sure_family_dev
+  DB_HOST: db
+  DB_PORT: 5432
+  REDIS_URL: redis://redis:6379/1
+
+services:
+  web:
+    image: sure-family-dev:local
+    ports:
+      - "127.0.0.1:3006:3000"
+    environment: *rails-env
+    volumes:
+      - sure-family-dev-storage:/rails/storage
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+  worker:
+    image: sure-family-dev:local
+    command: bundle exec sidekiq
+    environment: *rails-env
+    volumes:
+      - sure-family-dev-storage:/rails/storage
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: sure_dev
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set in .env}
+      POSTGRES_DB: sure_family_dev
+    volumes:
+      - sure-family-dev-postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U sure_dev -d sure_family_dev"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+  redis:
+    image: redis:7
+    volumes:
+      - sure-family-dev-redis:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  sure-family-dev-storage:
+  sure-family-dev-postgres:
+  sure-family-dev-redis:

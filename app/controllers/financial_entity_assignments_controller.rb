@@ -1,0 +1,25 @@
+class FinancialEntityAssignmentsController < ApplicationController
+  before_action :require_non_guest!
+
+  def account
+    account = Current.user.accessible_accounts.find(params[:id])
+    return head :forbidden unless account.permission_for(Current.user).in?([ :owner, :full_control ])
+
+    account.update!(financial_entity: selected_entity)
+    redirect_back_or_to financial_entities_path, notice: t("sure_family.entities.assignment_saved"), status: :see_other
+  end
+
+  def transaction
+    transaction = Current.annotatable_entries.where(entryable_type: "Transaction")
+      .find_by!(entryable_id: params[:id]).transaction
+    transaction.update!(financial_entity: selected_entity)
+    redirect_back_or_to transactions_path, notice: t("sure_family.entities.assignment_saved"), status: :see_other
+  end
+
+  private
+
+    def selected_entity
+      id = params[:financial_entity_id]
+      Current.family.financial_entities.find(id) if id.present?
+    end
+end

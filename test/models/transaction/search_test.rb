@@ -13,6 +13,22 @@ class Transaction::SearchTest < ActiveSupport::TestCase
     @family.accounts.each { |account| account.entries.delete_all }
   end
 
+  test "financial entity filter uses transaction override before account default" do
+    personal = @family.financial_entities.create!(name: "Personal", kind: "personal")
+    business = @family.financial_entities.create!(name: "Business", kind: "business")
+    @checking_account.update!(financial_entity: personal)
+    personal_entry = create_transaction(account: @checking_account, amount: 25)
+    business_entry = create_transaction(account: @checking_account, amount: 50)
+    business_entry.transaction.update!(financial_entity: business)
+
+    personal_ids = Transaction::Search.new(@family, filters: { financial_entity_id: personal.id }).transactions_scope.pluck(:id)
+    business_ids = Transaction::Search.new(@family, filters: { financial_entity_id: business.id }).transactions_scope.pluck(:id)
+
+    assert_includes personal_ids, personal_entry.transaction.id
+    assert_not_includes personal_ids, business_entry.transaction.id
+    assert_includes business_ids, business_entry.transaction.id
+  end
+
   test "search filters by transaction types using kind enum" do
     # Create different types of transactions using the helper method
     standard_entry = create_transaction(

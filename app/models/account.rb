@@ -15,6 +15,12 @@ class Account < ApplicationRecord
   validate :owner_belongs_to_family, if: -> { owner_id.present? && family_id.present? }
 
   belongs_to :family
+  belongs_to :financial_entity, optional: true
+  validate :financial_entity_belongs_to_family
+
+  def financial_entity_belongs_to_family
+    errors.add(:financial_entity, :invalid) if financial_entity && financial_entity.family_id != family_id
+  end
   belongs_to :owner, class_name: "User", optional: true
   belongs_to :import, optional: true
 

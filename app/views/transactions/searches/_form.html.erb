@@ -5,6 +5,14 @@
               data: { controller: "auto-submit-form" } do |form| %>
   <%= hidden_field_tag :per_page, params[:per_page] %>
 
+  <div class="mb-3">
+    <%= form.label :financial_entity_id, t("sure_family.entities.title"), class: "block text-sm text-secondary" %>
+    <%= form.select :financial_entity_id,
+      [[t("sure_family.entities.all"), ""]] + Current.family.financial_entities.order(:name).pluck(:name, :id),
+      { selected: @q[:financial_entity_id] },
+      { class: "w-full rounded-lg border border-secondary bg-container text-primary p-2", onchange: "this.form.requestSubmit()" } %>
+  </div>
+
   <div class="flex gap-2 mb-4">
     <div class="grow">
       <div class="flex items-center px-3 py-2 gap-2 border border-secondary rounded-lg focus-within:ring-secondary focus-within:border-secondary">
