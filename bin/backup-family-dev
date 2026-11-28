@@ -1,0 +1,26 @@
+#!/bin/sh
+set -eu
+LC_ALL=C
+export LC_ALL
+
+root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+compose="$root/compose.family-dev.yml"
+backup_dir="$root/backups/$(date -u +%Y-%m-%d_%H%M%S)"
+
+umask 077
+mkdir -p "$backup_dir"
+
+docker compose -f "$compose" exec -T db pg_dump -U sure_dev -d sure_family_dev -Fc > "$backup_dir/db.dump"
+docker compose -f "$compose" exec -T -e LC_ALL=C web tar -C /rails/storage -czf - . > "$backup_dir/storage.tar.gz"
+cp "$root/.env" "$backup_dir/.env"
+cp "$compose" "$backup_dir/compose.family-dev.yml"
+git -C "$root" rev-parse HEAD > "$backup_dir/source-commit.txt"
+
+docker compose -f "$compose" exec -T db pg_restore -l < "$backup_dir/db.dump" > /dev/null
+tar -tzf "$backup_dir/storage.tar.gz" > /dev/null
+(
+  cd "$backup_dir"
+  shasum -a 256 db.dump storage.tar.gz .env compose.family-dev.yml source-commit.txt > SHA256SUMS
+)
+
+printf 'Development backup: %s\n' "$backup_dir"

@@ -63,7 +63,6 @@ services:
       interval: 5s
       timeout: 5s
       retries: 5
-
 volumes:
   sure-family-dev-storage:
   sure-family-dev-postgres:
