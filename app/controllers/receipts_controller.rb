@@ -2,7 +2,9 @@ class ReceiptsController < ApplicationController
   before_action :require_non_guest!
 
   def index
-    receipts = owned_receipts.includes(:financial_entity, :matched_transaction, file_attachment: :blob).order(created_at: :desc)
+    receipts = owned_receipts.includes(:financial_entity,
+      { matched_transaction: [ :financial_entity, { entry: { account: :financial_entity } } ] },
+      file_attachment: :blob).order(created_at: :desc)
     @unmatched_receipts, @matched_receipts = receipts.partition { |receipt| receipt.transaction_id.nil? }
     matched_ids = @matched_receipts.map(&:id)
     @reconciled_receipt_ids = if matched_ids.empty?
@@ -55,18 +57,25 @@ class ReceiptsController < ApplicationController
       return redirect_to receipts_path, alert: receipt.errors.full_messages.to_sentence, status: :see_other
     end
 
-    if receipt.reconciled_manual_expense?
-      return redirect_to receipts_path, alert: t("sure_family.receipts.reconciled_match_locked"), status: :see_other
+    if receipt.reconciled_manual_expense? || receipt.manual_expense_source?
+      key = receipt.manual_expense_source? ? "manual_expense_match_locked" : "reconciled_match_locked"
+      return redirect_to receipts_path, alert: t("sure_family.receipts.#{key}"), status: :see_other
     end
 
     transaction = if params[:transaction_id].present?
       Current.annotatable_entries.where(entryable_type: "Transaction").find_by!(entryable_id: params[:transaction_id]).transaction
     end
-    receipt.update!(matched_transaction: transaction)
+    if transaction
+      receipt.match_to_transaction!(transaction, user: Current.user)
+    else
+      receipt.update!(matched_transaction: nil)
+    end
     redirect_to receipts_path(transaction_query: params[:transaction_query].presence),
                 notice: t("sure_family.receipts.match_saved"), status: :see_other
   rescue Receipt::ActivityEntityNotAuthorized
     redirect_to receipts_path, alert: t("sure_family.receipts.entity_update_not_allowed"), status: :see_other
+  rescue Receipt::EntityConflict
+    redirect_to receipts_path, alert: t("sure_family.receipts.entity_match_conflict"), status: :see_other
   end
 
   def extract

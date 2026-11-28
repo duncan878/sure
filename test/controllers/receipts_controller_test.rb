@@ -182,6 +182,98 @@ class ReceiptsControllerTest < ActionDispatch::IntegrationTest
     assert_nil receipt.reload.transaction_id
   end
 
+  test "matching an allocated receipt carries its entity onto a personal payment account expense" do
+    account = accounts(:depository)
+    transaction = transactions(:one)
+    personal = @user.family.financial_entities.create!(name: "Duncan", kind: "personal")
+    business = @user.family.financial_entities.create!(name: "BallCraft", kind: "business")
+    account.update!(owner_financial_entity: personal, financial_entity: personal)
+    receipt = @user.family.receipts.create!(
+      user: @user, name: "Business supplies", financial_entity: business,
+      file: fixture_file_upload("profile_image.png", "image/png")
+    )
+    original_bytes = receipt.file.download
+
+    patch receipt_path(receipt), params: { transaction_id: transaction.id }
+
+    assert_redirected_to receipts_path
+    assert_equal transaction, receipt.reload.matched_transaction
+    assert_equal business, transaction.reload.financial_entity
+    assert_equal personal, account.reload.owner_financial_entity
+    assert_equal personal, account.financial_entity
+    assert_equal original_bytes, receipt.file.download
+  end
+
+  test "matching refuses conflicting expense entities without moving the receipt" do
+    transaction = transactions(:one)
+    personal = @user.family.financial_entities.create!(name: "Duncan", kind: "personal")
+    business = @user.family.financial_entities.create!(name: "BallCraft", kind: "business")
+    transaction.update!(financial_entity: personal)
+    receipt = @user.family.receipts.create!(
+      user: @user, name: "Business supplies", financial_entity: business,
+      file: fixture_file_upload("profile_image.png", "image/png")
+    )
+
+    patch receipt_path(receipt), params: { transaction_id: transaction.id }
+
+    assert_redirected_to receipts_path
+    assert_nil receipt.reload.matched_transaction
+    assert_equal personal, transaction.reload.financial_entity
+    assert_equal business, receipt.financial_entity
+  end
+
+  test "receipt inbox shows the linked transaction allocation after a transaction page edit" do
+    transaction = transactions(:one)
+    personal = @user.family.financial_entities.create!(name: "Duncan", kind: "personal")
+    business = @user.family.financial_entities.create!(name: "BallCraft", kind: "business")
+    receipt = @user.family.receipts.create!(
+      user: @user, name: "Linked evidence", financial_entity: personal,
+      matched_transaction: transaction, file: fixture_file_upload("profile_image.png", "image/png")
+    )
+
+    patch transaction_financial_entity_path(transaction), params: { financial_entity_id: business.id }
+    get receipts_path
+
+    assert_response :success
+    assert_select "article", text: /Linked evidence.*BallCraft/m
+    assert_select "form[action='#{receipt_path(receipt)}'] select[name='receipt[financial_entity_id]'] option[value='#{business.id}'][selected]"
+
+    patch receipt_path(receipt), params: { receipt: { financial_entity_id: personal.id } }
+    assert_equal personal, transaction.reload.financial_entity
+  end
+
+  test "matched receipt uses the account default when the transaction has no override" do
+    account = accounts(:depository)
+    transaction = transactions(:one)
+    personal = @user.family.financial_entities.create!(name: "Duncan", kind: "personal")
+    account.update!(financial_entity: personal)
+    receipt = @user.family.receipts.create!(
+      user: @user, name: "Linked evidence", matched_transaction: transaction,
+      file: fixture_file_upload("profile_image.png", "image/png")
+    )
+
+    get receipts_path
+
+    assert_response :success
+    assert_select "article", text: /Linked evidence.*Duncan/m
+    assert_select "form[action='#{receipt_path(receipt)}'] select[name='receipt[financial_entity_id]'] option[value=''][selected]", text: /Use account default/
+    assert_nil transaction.reload.financial_entity_id
+  end
+
+  test "a manual expense receipt cannot be directly rematched or unlinked" do
+    transaction = transactions(:one)
+    receipt = @user.family.receipts.create!(
+      user: @user, name: "Manual expense evidence", matched_transaction: transaction,
+      file: fixture_file_upload("profile_image.png", "image/png")
+    )
+    transaction.update!(extra: transaction.extra.merge("created_from_receipt_id" => receipt.id))
+
+    patch receipt_path(receipt), params: { transaction_id: "" }
+
+    assert_redirected_to receipts_path
+    assert_equal transaction, receipt.reload.matched_transaction
+  end
+
   test "changes a captured receipt's entity without changing its evidence" do
     receipt = @user.family.receipts.create!(
       user: @user,

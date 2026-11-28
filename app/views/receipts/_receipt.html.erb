@@ -1,6 +1,6 @@
 <article class="border-b border-primary py-3 space-y-2">
   <p class="text-primary font-medium"><%= receipt.name %></p>
-  <p class="text-sm text-secondary"><%= receipt.purchased_on || l(receipt.created_at.to_date) %> · <%= receipt.financial_entity&.name || t("sure_family.entities.unassigned") %> · <%= receipt.transaction_id ? t("sure_family.receipts.matched") : t("sure_family.receipts.unmatched") %></p>
+  <p class="text-sm text-secondary"><%= receipt.purchased_on || l(receipt.created_at.to_date) %> · <%= receipt.activity_financial_entity&.name || t("sure_family.entities.unassigned") %> · <%= receipt.transaction_id ? t("sure_family.receipts.matched") : t("sure_family.receipts.unmatched") %></p>
   <% if receipt.recorded_amount %>
     <p class="text-sm text-secondary"><%= t("sure_family.receipts.recorded_total", currency: receipt.amount_currency, amount: number_to_currency(receipt.recorded_amount, unit: "", precision: 2).strip) %></p>
   <% end %>
@@ -33,8 +33,8 @@
     <%= render "receipts/total_fields", form: form, amount_value: receipt.recorded_amount, currency_value: receipt.amount_currency, suggested_amount: receipt.suggested_amount %>
     <%= form.label :financial_entity_id, t("sure_family.entities.title"), class: "block text-sm text-secondary" %>
     <%= form.select :financial_entity_id,
-      [[t("sure_family.entities.unassigned"), ""]] + @entities.map { |entity| [entity.name, entity.id] },
-      { selected: receipt.financial_entity_id },
+      [[receipt.transaction_id ? t("sure_family.entities.account_default") : t("sure_family.entities.unassigned"), ""]] + @entities.map { |entity| [entity.name, entity.id] },
+      { selected: receipt.activity_financial_entity_override_id || "" },
       class: "w-full rounded-lg border border-secondary bg-container text-primary p-2" %>
     <% if receipt.transaction_id %>
       <p class="text-sm text-secondary"><%= t("sure_family.receipts.matched_details_note") %></p>
@@ -44,7 +44,7 @@
     <%= render DS::Button.new(text: t("sure_family.receipts.save_details"), type: :submit) %>
   <% end %>
   <% if receipt.transaction_id %>
-    <% if receipt.matched_transaction&.extra&.dig("created_from_receipt_id") == receipt.id %>
+    <% if receipt.manual_expense_source? %>
       <%= render DS::Link.new(text: t("sure_family.receipts.review_bank_match"), icon: "arrow-right-left", variant: :outline, href: new_receipt_bank_reconciliation_path(receipt), frame: :modal) %>
     <% elsif @reconciled_receipt_ids.include?(receipt.id) %>
       <p class="text-sm text-secondary"><%= t("sure_family.receipts.reconciled_to_bank") %></p>

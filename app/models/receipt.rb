@@ -1,6 +1,7 @@
 class Receipt < ApplicationRecord
   class AlreadyMatched < StandardError; end
   class ActivityEntityNotAuthorized < StandardError; end
+  class EntityConflict < StandardError; end
 
   MAX_FILE_SIZE = 10.megabytes
   ALLOWED_CONTENT_TYPES = Transaction::ALLOWED_CONTENT_TYPES
@@ -20,6 +21,18 @@ class Receipt < ApplicationRecord
   validate :associations_belong_to_family
 
   scope :unmatched, -> { where(transaction_id: nil) }
+
+  def activity_financial_entity
+    matched_transaction ? matched_transaction.effective_financial_entity : financial_entity
+  end
+
+  def activity_financial_entity_override_id
+    matched_transaction ? matched_transaction.financial_entity_id : financial_entity_id
+  end
+
+  def manual_expense_source?
+    matched_transaction&.extra&.dig("created_from_receipt_id") == id
+  end
 
   def suggested_name_available?
     suggested_name.present? && file.attached? && name == file.filename.to_s
@@ -66,19 +79,36 @@ class Receipt < ApplicationRecord
 
   def update_details_and_activity_entity(attributes, user:)
     with_lock do
-      activity_entity_changed = attributes.key?(:financial_entity) && attributes[:financial_entity]&.id != financial_entity_id
-      transaction = matched_transaction if activity_entity_changed
-      if transaction
+      transaction = matched_transaction if attributes.key?(:financial_entity)
+      transaction.lock! if transaction
+      activity_entity_changed = transaction && attributes[:financial_entity]&.id != transaction.financial_entity_id
+      if activity_entity_changed
         account = transaction.entry&.account
         unless user.family_id == family_id && account && AccountPolicy.new(user, account).permits?(:annotate)
           raise ActivityEntityNotAuthorized
         end
-        transaction.lock!
       end
 
       saved = update(attributes)
-      transaction.update!(financial_entity: financial_entity) if saved && transaction
+      transaction.update!(financial_entity: financial_entity) if saved && activity_entity_changed
       saved
+    end
+  end
+
+  def match_to_transaction!(transaction, user:)
+    with_lock do
+      transaction.lock!
+      account = transaction.entry&.account
+      unless user.family_id == family_id && account&.family_id == family_id &&
+          AccountPolicy.new(user, account).permits?(:annotate)
+        raise ActivityEntityNotAuthorized
+      end
+      if financial_entity && transaction.financial_entity && financial_entity_id != transaction.financial_entity_id
+        raise EntityConflict
+      end
+
+      transaction.update!(financial_entity: financial_entity) if financial_entity && !transaction.financial_entity
+      update!(matched_transaction: transaction)
     end
   end
 
