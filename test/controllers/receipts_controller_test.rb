@@ -42,6 +42,74 @@ class ReceiptsControllerTest < ActionDispatch::IntegrationTest
     assert_includes response.body, second.name
   end
 
+  test "filters receipt evidence by activity entity and review tag" do
+    personal = @user.family.financial_entities.create!(name: "Duncan", kind: "personal")
+    business = @user.family.financial_entities.create!(name: "BallCraft", kind: "business")
+    transaction = transactions(:one)
+    transaction.entry.account.update!(financial_entity: personal)
+    review_tag = @user.family.tags.create!(name: "Tax: Review")
+    done_tag = @user.family.tags.create!(name: "Tax: Reviewed")
+    unmatched = @user.family.receipts.create!(
+      user: @user, name: "Business invoice", financial_entity: business, tags: [ review_tag ],
+      file: fixture_file_upload("profile_image.png", "image/png")
+    )
+    matched = @user.family.receipts.create!(
+      user: @user, name: "Personal payment", matched_transaction: transaction, tags: [ review_tag ],
+      file: fixture_file_upload("profile_image.png", "image/png")
+    )
+    @user.family.receipts.create!(
+      user: @user, name: "Reviewed business expense", financial_entity: business, tags: [ done_tag ],
+      file: fixture_file_upload("profile_image.png", "image/png")
+    )
+
+    get receipts_path(entity_id: business.id, tag_id: review_tag.id)
+    assert_response :success
+    assert_select "#unmatched-receipts article", count: 1
+    assert_select "#matched-receipts article", count: 0
+    assert_includes response.body, unmatched.name
+    assert_select "select[name='entity_id'] option[selected][value='#{business.id}']"
+    assert_select "select[name='tag_id'] option[selected][value='#{review_tag.id}']"
+
+    get receipts_path(entity_id: personal.id, tag_id: review_tag.id)
+    assert_select "#unmatched-receipts article", count: 0
+    assert_select "#matched-receipts article", count: 1
+    assert_includes response.body, matched.name
+
+    transaction.update!(financial_entity: business)
+    get receipts_path(entity_id: business.id, tag_id: review_tag.id)
+    assert_select "#unmatched-receipts article", count: 1
+    assert_select "#matched-receipts article", count: 1
+
+    other_family = users(:empty).family
+    other_entity = other_family.financial_entities.create!(name: "Private", kind: "personal")
+    other_tag = other_family.tags.create!(name: "Private")
+    get receipts_path(entity_id: other_entity.id)
+    assert_select "article", count: 0
+    get receipts_path(tag_id: other_tag.id)
+    assert_select "article", count: 0
+  end
+
+  test "keeps receipt filters when searching transactions and saving details" do
+    entity = @user.family.financial_entities.create!(name: "BallCraft", kind: "business")
+    review_tag = @user.family.tags.create!(name: "Tax: Review")
+    receipt = @user.family.receipts.create!(
+      user: @user, name: "Business invoice", financial_entity: entity, tags: [ review_tag ],
+      file: fixture_file_upload("profile_image.png", "image/png")
+    )
+
+    get receipts_path(entity_id: entity.id, tag_id: review_tag.id, transaction_query: "camera")
+    assert_response :success
+    assert_select "form[action='#{receipts_path}'] input[type=hidden][name='entity_id'][value='#{entity.id}']"
+    assert_select "form[action='#{receipts_path}'] input[type=hidden][name='tag_id'][value='#{review_tag.id}']"
+
+    patch receipt_path(receipt), params: {
+      receipt: { notes: "Check GST" }, entity_id: entity.id, tag_id: review_tag.id,
+      transaction_query: "camera"
+    }
+    assert_redirected_to receipts_path(entity_id: entity.id, tag_id: review_tag.id, transaction_query: "camera")
+    assert_equal "Check GST", receipt.reload.notes
+  end
+
   test "pages the unmatched inbox while keeping matched evidence visible" do
     21.times do |index|
       @user.family.receipts.create!(

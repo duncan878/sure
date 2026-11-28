@@ -4,6 +4,8 @@ class ReceiptsController < ApplicationController
   def index
     @receipt_query = params[:receipt_query].to_s.strip.first(100)
     @transaction_query = params[:transaction_query].to_s.strip.first(100)
+    @entity_filter_id = params[:entity_id].to_s.presence
+    @tag_filter_id = params[:tag_id].to_s.presence
     @return_query_params = receipts_return_params
     receipts = searched_receipts.includes(:financial_entity, :tags,
       { matched_transaction: [ :financial_entity, :tags, { entry: { account: :financial_entity } } ] },
@@ -101,6 +103,14 @@ class ReceiptsController < ApplicationController
 
     def searched_receipts
       scope = owned_receipts
+      if @entity_filter_id
+        entity = Current.family.financial_entities.find_by(id: @entity_filter_id)
+        scope = entity ? scope.for_activity_financial_entity(entity.id) : scope.none
+      end
+      if @tag_filter_id
+        tag = Current.family.tags.find_by(id: @tag_filter_id)
+        scope = tag ? scope.tagged_with(tag.id) : scope.none
+      end
       return scope if @receipt_query.blank?
 
       if @receipt_query.match?(/\A\d{4}-\d{2}-\d{2}\z/)
@@ -122,6 +132,8 @@ class ReceiptsController < ApplicationController
       {
         receipt_query: params[:receipt_query].to_s.strip.first(100).presence,
         transaction_query: params[:transaction_query].to_s.strip.first(100).presence,
+        entity_id: params[:entity_id].to_s.presence,
+        tag_id: params[:tag_id].to_s.presence,
         unmatched_page: params[:unmatched_page].to_i.positive? ? params[:unmatched_page].to_i : nil,
         matched_page: params[:matched_page].to_i.positive? ? params[:matched_page].to_i : nil,
         per_page: params[:per_page].present? ? safe_per_page(20) : nil

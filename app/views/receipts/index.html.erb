@@ -46,12 +46,24 @@
         class: "grow min-w-0 rounded-lg border border-secondary bg-container text-primary p-2" %>
       <%= render DS::Button.new(text: t("sure_family.receipts.search"), type: :submit) %>
     </div>
+    <div class="grid gap-2 sm:grid-cols-2">
+      <div>
+        <%= label_tag :entity_id, t("sure_family.receipts.filter_entity"), class: "block text-sm text-secondary" %>
+        <%= select_tag :entity_id, options_for_select([[t("sure_family.entities.all"), ""]] + @entities.map { |entity| [entity.name, entity.id] }, @entity_filter_id), class: "w-full rounded-lg border border-secondary bg-container text-primary p-2" %>
+      </div>
+      <div>
+        <%= label_tag :tag_id, t("sure_family.receipts.filter_tag"), class: "block text-sm text-secondary" %>
+        <%= select_tag :tag_id, options_for_select([[t("sure_family.receipts.all_tags"), ""]] + @tags.map { |tag| [tag.name, tag.id] }, @tag_filter_id), class: "w-full rounded-lg border border-secondary bg-container text-primary p-2" %>
+      </div>
+    </div>
   <% end %>
 
   <section id="unmatched-receipts" class="bg-container rounded-xl shadow-border-xs p-4 space-y-3">
     <h2 class="text-primary font-medium"><%= t("sure_family.receipts.inbox") %> (<%= @unmatched_pagy.count %>)</h2>
     <%= form_with url: receipts_path, method: :get, class: "space-y-2" do %>
       <%= hidden_field_tag :receipt_query, @receipt_query if @receipt_query.present? %>
+      <%= hidden_field_tag :entity_id, @entity_filter_id if @entity_filter_id.present? %>
+      <%= hidden_field_tag :tag_id, @tag_filter_id if @tag_filter_id.present? %>
       <%= label_tag :transaction_query, t("sure_family.receipts.search_transactions"), class: "block text-sm text-secondary" %>
       <div class="flex gap-2">
         <%= text_field_tag :transaction_query, @transaction_query,
@@ -61,7 +73,7 @@
       </div>
     <% end %>
     <% if @unmatched_receipts.empty? %>
-      <p class="text-sm text-secondary"><%= t(@receipt_query.present? ? "sure_family.receipts.no_receipt_results" : "sure_family.receipts.empty_inbox") %></p>
+      <p class="text-sm text-secondary"><%= t(@receipt_query.present? || @entity_filter_id.present? || @tag_filter_id.present? ? "sure_family.receipts.no_receipt_results" : "sure_family.receipts.empty_inbox") %></p>
     <% else %>
       <%= render partial: "receipt", collection: @unmatched_receipts %>
     <% end %>

@@ -100,8 +100,11 @@ en:
       unmatch: Return to inbox
       search_transactions: Find a transaction to match
       search_receipts: Find a receipt
+      filter_entity: Financial entity
+      filter_tag: Review tag
+      all_tags: All tags
       receipt_search_hint: Search name, notes, or YYYY-MM-DD purchase date
-      no_receipt_results: No receipts match your search.
+      no_receipt_results: No receipts match these filters.
       search_hint: Search description, account, or YYYY-MM-DD date
       search: Search
       no_matching_transactions: No matching transactions found. Your receipt stays in the inbox.

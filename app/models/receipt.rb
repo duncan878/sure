@@ -24,6 +24,18 @@ class Receipt < ApplicationRecord
   validate :tags_belong_to_family
 
   scope :unmatched, -> { where(transaction_id: nil) }
+  scope :for_activity_financial_entity, ->(entity_id) {
+    joins("LEFT JOIN transactions receipt_transactions ON receipt_transactions.id = receipts.transaction_id")
+      .joins("LEFT JOIN entries receipt_entries ON receipt_entries.entryable_type = 'Transaction' AND receipt_entries.entryable_id = receipt_transactions.id")
+      .joins("LEFT JOIN accounts receipt_accounts ON receipt_accounts.id = receipt_entries.account_id")
+      .where(<<~SQL.squish, entity_id:)
+        CASE WHEN receipts.transaction_id IS NULL THEN receipts.financial_entity_id
+        ELSE COALESCE(receipt_transactions.financial_entity_id, receipt_accounts.financial_entity_id) END = :entity_id
+      SQL
+  }
+  scope :tagged_with, ->(tag_id) {
+    where(id: Tagging.where(taggable_type: "Receipt", tag_id:).select(:taggable_id))
+  }
 
   def activity_financial_entity
     matched_transaction ? matched_transaction.effective_financial_entity : financial_entity
