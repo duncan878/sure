@@ -63,6 +63,8 @@ en:
       recorded_total: "Recorded receipt total: %{currency} %{amount}"
       save_details: Save receipt details
       details_saved: Receipt details saved.
+      matched_details_note: Changing this entity also updates the linked transaction when you can edit it. Receipt date and total edits do not change the transaction.
+      entity_update_not_allowed: You cannot change the linked transaction's entity from this account.
       create_manual_expense: Create manual expense
       manual_expense_title: Manual expense from receipt
       manual_expense_help: Choose the payment account and check the details from this receipt.

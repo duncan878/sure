@@ -32,6 +32,9 @@
       [[t("sure_family.entities.unassigned"), ""]] + @entities.map { |entity| [entity.name, entity.id] },
       { selected: receipt.financial_entity_id },
       class: "w-full rounded-lg border border-secondary bg-container text-primary p-2" %>
+    <% if receipt.transaction_id %>
+      <p class="text-sm text-secondary"><%= t("sure_family.receipts.matched_details_note") %></p>
+    <% end %>
     <%= form.label :notes, t("sure_family.receipts.notes"), class: "block text-sm text-secondary" %>
     <%= form.text_area :notes, value: receipt.notes, rows: 2, class: "w-full rounded-lg border border-secondary bg-container text-primary p-2" %>
     <%= render DS::Button.new(text: t("sure_family.receipts.save_details"), type: :submit) %>

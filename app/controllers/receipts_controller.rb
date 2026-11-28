@@ -52,7 +52,7 @@ class ReceiptsController < ApplicationController
       attributes = {}
       attributes[:financial_entity] = selected_entity if receipt_params.key?(:financial_entity_id)
       attributes.merge!(receipt_params.slice(:name, :purchased_on, :notes, :recorded_amount, :amount_currency))
-      if receipt.update(attributes)
+      if receipt.update_details_and_activity_entity(attributes, user: Current.user)
         return redirect_to receipts_path, notice: t("sure_family.receipts.details_saved"), status: :see_other
       end
       return redirect_to receipts_path, alert: receipt.errors.full_messages.to_sentence, status: :see_other
@@ -68,6 +68,8 @@ class ReceiptsController < ApplicationController
     receipt.update!(matched_transaction: transaction)
     redirect_to receipts_path(transaction_query: params[:transaction_query].presence),
                 notice: t("sure_family.receipts.match_saved"), status: :see_other
+  rescue Receipt::ActivityEntityNotAuthorized
+    redirect_to receipts_path, alert: t("sure_family.receipts.entity_update_not_allowed"), status: :see_other
   end
 
   def extract

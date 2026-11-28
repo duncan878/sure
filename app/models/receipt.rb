@@ -1,5 +1,6 @@
 class Receipt < ApplicationRecord
   class AlreadyMatched < StandardError; end
+  class ActivityEntityNotAuthorized < StandardError; end
 
   MAX_FILE_SIZE = 10.megabytes
   ALLOWED_CONTENT_TYPES = Transaction::ALLOWED_CONTENT_TYPES
@@ -43,6 +44,24 @@ class Receipt < ApplicationRecord
       else
         false
       end
+    end
+  end
+
+  def update_details_and_activity_entity(attributes, user:)
+    with_lock do
+      activity_entity_changed = attributes.key?(:financial_entity) && attributes[:financial_entity]&.id != financial_entity_id
+      transaction = matched_transaction if activity_entity_changed
+      if transaction
+        account = transaction.entry&.account
+        unless user.family_id == family_id && account && AccountPolicy.new(user, account).permits?(:annotate)
+          raise ActivityEntityNotAuthorized
+        end
+        transaction.lock!
+      end
+
+      saved = update(attributes)
+      transaction.update!(financial_entity: financial_entity) if saved && transaction
+      saved
     end
   end
 

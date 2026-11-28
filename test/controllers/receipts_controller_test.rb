@@ -177,6 +177,63 @@ class ReceiptsControllerTest < ActionDispatch::IntegrationTest
     assert_nil receipt.transaction_id
   end
 
+  test "changing a matched receipt's entity updates activity but not payment account ownership" do
+    account = accounts(:depository)
+    transaction = transactions(:one)
+    personal = @user.family.financial_entities.create!(name: "Duncan", kind: "personal")
+    business = @user.family.financial_entities.create!(name: "BallCraft", kind: "business")
+    account.update!(owner_financial_entity: personal)
+    transaction.update!(financial_entity: personal)
+    receipt = @user.family.receipts.create!(
+      user: @user, name: "Business supplies", financial_entity: personal,
+      matched_transaction: transaction, file: fixture_file_upload("profile_image.png", "image/png")
+    )
+    original_bytes = receipt.file.download
+
+    patch receipt_path(receipt), params: { receipt: { financial_entity_id: business.id, name: "Updated supplies" } }
+
+    assert_redirected_to receipts_path
+    assert_equal business, receipt.reload.financial_entity
+    assert_equal business, transaction.reload.financial_entity
+    assert_equal personal, account.reload.owner_financial_entity
+    assert_equal "Updated supplies", receipt.name
+    assert_equal original_bytes, receipt.file.download
+  end
+
+  test "invalid matched receipt details leave the transaction entity unchanged" do
+    transaction = transactions(:one)
+    business = @user.family.financial_entities.create!(name: "Business", kind: "business")
+    receipt = @user.family.receipts.create!(
+      user: @user, name: "Original", matched_transaction: transaction,
+      file: fixture_file_upload("profile_image.png", "image/png")
+    )
+
+    patch receipt_path(receipt), params: { receipt: { financial_entity_id: business.id, recorded_amount: "-1" } }
+
+    assert_redirected_to receipts_path
+    assert_nil receipt.reload.financial_entity_id
+    assert_nil transaction.reload.financial_entity_id
+    assert_equal "Original", receipt.name
+  end
+
+  test "a read only account share cannot reallocate its matched expense through a receipt" do
+    member = users(:family_member)
+    transaction = transactions(:transfer_in)
+    business = @user.family.financial_entities.create!(name: "Business", kind: "business")
+    receipt = @user.family.receipts.create!(
+      user: member, name: "Credit card evidence", matched_transaction: transaction,
+      file: fixture_file_upload("profile_image.png", "image/png")
+    )
+    sign_in member
+
+    patch receipt_path(receipt), params: { receipt: { financial_entity_id: business.id, name: "Changed" } }
+
+    assert_redirected_to receipts_path
+    assert_nil receipt.reload.financial_entity_id
+    assert_nil transaction.reload.financial_entity_id
+    assert_equal "Credit card evidence", receipt.name
+  end
+
   test "rejects another family's entity when changing a receipt" do
     receipt = @user.family.receipts.create!(
       user: @user,
