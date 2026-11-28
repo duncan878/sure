@@ -2,8 +2,17 @@ class ReceiptsController < ApplicationController
   before_action :require_non_guest!
 
   def index
-    receipts = owned_receipts.includes(:financial_entity, file_attachment: :blob).order(created_at: :desc)
+    receipts = owned_receipts.includes(:financial_entity, :matched_transaction, file_attachment: :blob).order(created_at: :desc)
     @unmatched_receipts, @matched_receipts = receipts.partition { |receipt| receipt.transaction_id.nil? }
+    matched_ids = @matched_receipts.map(&:id)
+    @reconciled_receipt_ids = if matched_ids.empty?
+      Set.new
+    else
+      Current.family.transactions
+        .where("transactions.extra #>> '{receipt_reconciliation,receipt_id}' IN (?)", matched_ids)
+        .pluck(Arel.sql("transactions.extra #>> '{receipt_reconciliation,receipt_id}'"))
+        .to_set
+    end
     @entities = Current.family.financial_entities.order(:name)
     @transaction_query = params[:transaction_query].to_s.strip.first(100)
     @transactions = matching_transactions.load
@@ -47,6 +56,10 @@ class ReceiptsController < ApplicationController
         return redirect_to receipts_path, notice: t("sure_family.receipts.details_saved"), status: :see_other
       end
       return redirect_to receipts_path, alert: receipt.errors.full_messages.to_sentence, status: :see_other
+    end
+
+    if receipt.reconciled_manual_expense?
+      return redirect_to receipts_path, alert: t("sure_family.receipts.reconciled_match_locked"), status: :see_other
     end
 
     transaction = if params[:transaction_id].present?

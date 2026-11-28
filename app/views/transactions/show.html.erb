@@ -6,6 +6,14 @@
     </div>
   <% end %>
   <% dialog.with_body do %>
+    <% if (reconciliation = @entry.transaction.extra["receipt_reconciliation"]) %>
+      <div class="mx-4 my-3 p-4 rounded-lg border border-primary bg-surface-inset text-sm text-secondary">
+        <p><%= t("sure_family.receipts.bank_reconciliation_audit", currency: reconciliation["currency"], amount: reconciliation["original_amount"]) %></p>
+        <% if (bank_entry = Current.accessible_entries.find_by(id: reconciliation["target_entry_id"])) %>
+          <%= link_to t("sure_family.receipts.view_bank_payment"), transaction_path(bank_entry), class: "text-primary underline", data: { turbo_frame: "drawer" } %>
+        <% end %>
+      </div>
+    <% end %>
     <%# Potential duplicate alert %>
     <% if @entry.transaction.has_potential_duplicate? %>
       <% potential_match = @entry.transaction.potential_duplicate_entry %>

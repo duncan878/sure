@@ -67,6 +67,19 @@ en:
       manual_expense_title: Manual expense from receipt
       manual_expense_help: Choose the payment account and check the details from this receipt.
       already_matched: This receipt is already matched to a transaction.
+      review_bank_match: Review bank match
+      bank_reconciliation_help: "Select the imported bank payment for this manual expense. The receipt and any compatible entity, category, tags, and notes will move to it. The manual entry stays as an excluded zero-value audit record."
+      select_bank_payment: Posted imported payment
+      no_bank_candidates: No matching imported payment was found within 14 days and one cent of this amount. The manual expense is unchanged.
+      confirm_bank_match: I confirm these are the same payment.
+      reconcile_bank_payment: Reconcile payment
+      bank_reconciliation_saved: Receipt and expense reconciled with the imported payment.
+      bank_reconciliation_unavailable: This manual expense cannot be reconciled automatically. Check that it has no splits, transfers, other receipts, or extra attachments.
+      bank_reconciliation_conflict: The bank transaction already has a different entity, category, or merchant. Review those allocations before reconciling.
+      reconciled_to_bank: Reconciled to imported payment
+      reconciled_match_locked: This reconciled receipt must stay linked to its imported payment.
+      bank_reconciliation_audit: "This manual expense was reconciled. Its original amount was %{currency} %{amount}; it is now excluded and has a zero balance effect."
+      view_bank_payment: View imported payment
       notes: Notes
       save: Save receipt
       saved: Receipt saved in the inbox.

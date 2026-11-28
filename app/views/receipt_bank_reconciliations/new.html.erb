@@ -1,0 +1,34 @@
+<%= render DS::Dialog.new do |dialog| %>
+  <% dialog.with_header(title: t("sure_family.receipts.review_bank_match")) %>
+  <% dialog.with_body do %>
+    <div class="space-y-4">
+      <p class="text-sm text-secondary"><%= t("sure_family.receipts.bank_reconciliation_help") %></p>
+      <div class="bg-surface-inset border border-secondary rounded-lg p-4 space-y-2">
+        <p class="font-medium text-primary"><%= @source_entry.name %></p>
+        <p class="text-sm text-secondary"><%= @source_entry.account.name %> · <%= @source_entry.date %> · <%= @source_entry.currency %> <%= number_to_currency(@source_entry.amount, unit: "", precision: 2).strip %></p>
+        <%= link_to t("sure_family.receipts.open_file"), rails_blob_path(@receipt.file, disposition: "inline"), target: "_blank", rel: "noopener", class: "text-sm text-primary underline" %>
+      </div>
+
+      <% if @candidates.empty? %>
+        <p class="text-sm text-secondary"><%= t("sure_family.receipts.no_bank_candidates") %></p>
+      <% else %>
+        <%= styled_form_with url: receipt_bank_reconciliation_path(@receipt), scope: :bank_reconciliation, data: { turbo_frame: "_top" }, class: "space-y-4" do |form| %>
+          <fieldset class="space-y-2">
+            <legend class="text-sm font-medium text-primary"><%= t("sure_family.receipts.select_bank_payment") %></legend>
+            <% @candidates.each do |entry| %>
+              <label class="flex gap-3 items-start border border-secondary rounded-lg p-3 text-sm text-primary">
+                <%= form.radio_button :target_entry_id, entry.id, required: true %>
+                <span><%= entry.date %> · <%= entry.name %> · <%= entry.account.name %> · <%= entry.currency %> <%= number_to_currency(entry.amount, unit: "", precision: 2).strip %></span>
+              </label>
+            <% end %>
+          </fieldset>
+          <div class="flex gap-2 items-start">
+            <%= form.check_box :confirmed, required: true %>
+            <%= form.label :confirmed, t("sure_family.receipts.confirm_bank_match"), class: "text-sm text-primary" %>
+          </div>
+          <%= form.submit t("sure_family.receipts.reconcile_bank_payment") %>
+        <% end %>
+      <% end %>
+    </div>
+  <% end %>
+<% end %>

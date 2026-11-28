@@ -20,6 +20,12 @@ class Receipt < ApplicationRecord
 
   scope :unmatched, -> { where(transaction_id: nil) }
 
+  def reconciled_manual_expense?
+    Transaction.joins(entry: :account).where(accounts: { family_id: family_id })
+      .where("transactions.extra @> ?::jsonb", { receipt_reconciliation: { receipt_id: id } }.to_json)
+      .exists?
+  end
+
   def create_manual_expense(entry)
     with_lock do
       raise AlreadyMatched if matched_transaction
@@ -30,6 +36,7 @@ class Receipt < ApplicationRecord
       end
 
       entry.entryable.financial_entity = financial_entity
+      entry.entryable.extra = (entry.entryable.extra || {}).merge("created_from_receipt_id" => id)
       if entry.save
         update!(matched_transaction: entry.transaction)
         true

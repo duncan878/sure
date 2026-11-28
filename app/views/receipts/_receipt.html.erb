@@ -37,9 +37,15 @@
     <%= render DS::Button.new(text: t("sure_family.receipts.save_details"), type: :submit) %>
   <% end %>
   <% if receipt.transaction_id %>
-    <%= form_with url: receipt_path(receipt), method: :patch do %>
-      <%= hidden_field_tag :transaction_id, "" %>
-      <%= render DS::Button.new(text: t("sure_family.receipts.unmatch"), type: :submit) %>
+    <% if receipt.matched_transaction&.extra&.dig("created_from_receipt_id") == receipt.id %>
+      <%= render DS::Link.new(text: t("sure_family.receipts.review_bank_match"), icon: "arrow-right-left", variant: :outline, href: new_receipt_bank_reconciliation_path(receipt), frame: :modal) %>
+    <% elsif @reconciled_receipt_ids.include?(receipt.id) %>
+      <p class="text-sm text-secondary"><%= t("sure_family.receipts.reconciled_to_bank") %></p>
+    <% else %>
+      <%= form_with url: receipt_path(receipt), method: :patch do %>
+        <%= hidden_field_tag :transaction_id, "" %>
+        <%= render DS::Button.new(text: t("sure_family.receipts.unmatch"), type: :submit) %>
+      <% end %>
     <% end %>
   <% else %>
     <%= render DS::Link.new(text: t("sure_family.receipts.create_manual_expense"), icon: "plus", variant: :outline, href: new_transaction_path(receipt_id: receipt.id), frame: :modal) %>
