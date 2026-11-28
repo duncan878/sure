@@ -10,22 +10,27 @@
         <%= form.label :file, t("sure_family.receipts.file"), class: "block text-sm text-secondary" %>
         <%= form.file_field :file, required: true, accept: "image/jpeg,image/png,image/gif,image/webp,application/pdf", capture: "environment", class: "w-full text-primary" %>
       </div>
-      <div>
-        <%= form.label :name, t("sure_family.receipts.name"), class: "block text-sm text-secondary" %>
-        <%= form.text_field :name, placeholder: t("sure_family.receipts.name_hint"), class: "w-full rounded-lg border border-secondary bg-container text-primary p-2" %>
-      </div>
-      <div>
-        <%= form.label :purchased_on, t("sure_family.receipts.date"), class: "block text-sm text-secondary" %>
-        <%= form.date_field :purchased_on, class: "w-full rounded-lg border border-secondary bg-container text-primary p-2" %>
-      </div>
-      <div>
-        <%= form.label :financial_entity_id, t("sure_family.entities.title"), class: "block text-sm text-secondary" %>
-        <%= form.select :financial_entity_id, [[t("sure_family.entities.unassigned"), ""]] + @entities.map { |entity| [entity.name, entity.id] }, {}, class: "w-full rounded-lg border border-secondary bg-container text-primary p-2" %>
-      </div>
-      <div>
-        <%= form.label :notes, t("sure_family.receipts.notes"), class: "block text-sm text-secondary" %>
-        <%= form.text_area :notes, rows: 2, class: "w-full rounded-lg border border-secondary bg-container text-primary p-2" %>
-      </div>
+      <details>
+        <summary class="cursor-pointer text-sm text-primary"><%= t("sure_family.receipts.optional_details") %></summary>
+        <div class="space-y-3 pt-3">
+          <div>
+            <%= form.label :name, t("sure_family.receipts.name"), class: "block text-sm text-secondary" %>
+            <%= form.text_field :name, placeholder: t("sure_family.receipts.name_hint"), class: "w-full rounded-lg border border-secondary bg-container text-primary p-2" %>
+          </div>
+          <div>
+            <%= form.label :purchased_on, t("sure_family.receipts.date"), class: "block text-sm text-secondary" %>
+            <%= form.date_field :purchased_on, class: "w-full rounded-lg border border-secondary bg-container text-primary p-2" %>
+          </div>
+          <div>
+            <%= form.label :financial_entity_id, t("sure_family.entities.title"), class: "block text-sm text-secondary" %>
+            <%= form.select :financial_entity_id, [[t("sure_family.entities.unassigned"), ""]] + @entities.map { |entity| [entity.name, entity.id] }, {}, class: "w-full rounded-lg border border-secondary bg-container text-primary p-2" %>
+          </div>
+          <div>
+            <%= form.label :notes, t("sure_family.receipts.notes"), class: "block text-sm text-secondary" %>
+            <%= form.text_area :notes, rows: 2, class: "w-full rounded-lg border border-secondary bg-container text-primary p-2" %>
+          </div>
+        </div>
+      </details>
       <%= render DS::Button.new(text: t("sure_family.receipts.save"), type: :submit) %>
     <% end %>
   </section>
