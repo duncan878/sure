@@ -1,0 +1,166 @@
+require "test_helper"
+
+class Family::EvidenceArchiveTest < ActiveSupport::TestCase
+  setup do
+    @source = families(:dylan_family)
+    @source_user = users(:family_admin)
+    @target = families(:empty)
+    @target_user = users(:empty)
+  end
+
+  test "family export carries receipt bytes and imports them without reentry" do
+    entity = @source.financial_entities.create!(name: "Household evidence", kind: "household")
+    account = accounts(:depository)
+    account.update!(financial_entity: entity)
+    transaction = transactions(:one)
+    transaction.update!(financial_entity: entity)
+    receipt = create_receipt(@source, @source_user, entity, transaction, "portable receipt bytes")
+    original_created_at = receipt.created_at
+
+    export = Family::DataExporter.new(@source).generate_export
+
+    Zip::File.open_buffer(export) do |zipfile|
+      manifest = JSON.parse(zipfile.read(Family::EvidenceArchive::MANIFEST_PATH))
+      assert_equal @source.id, manifest.fetch("source_family_id")
+      assert_equal [ receipt.id ], manifest.fetch("receipts").map { |row| row.fetch("id") }
+      assert_equal "portable receipt bytes", zipfile.read("evidence/receipts/#{receipt.id}")
+      assert_equal [ account.id ], manifest.fetch("account_assignments").map { |row| row.fetch("account_id") }
+      assert_equal [ transaction.id ], manifest.fetch("transaction_assignments").map { |row| row.fetch("transaction_id") }
+
+      receipt.destroy!
+      result = Family::EvidenceArchive.new(@target).import_from(zipfile, user: @target_user)
+
+      assert_equal 1, result[:entities_created]
+      assert_equal 1, result[:receipts_created]
+      assert_equal 1, result[:account_assignments_unresolved]
+      assert_equal [ account.id ], result[:unresolved_account_ids]
+      assert_equal 1, result[:transaction_assignments_unresolved]
+      assert_equal [ transaction.id ], result[:unresolved_transaction_ids]
+      assert_equal 1, result[:receipt_matches_unresolved]
+      assert_equal [ receipt.id ], result[:receipts_with_unresolved_matches]
+      assert_equal 1, result[:receipt_uploaders_reassigned]
+
+      imported = @target.receipts.find(receipt.id)
+      assert_equal @target_user, imported.user
+      assert_equal "Household evidence", imported.financial_entity.name
+      assert_nil imported.transaction_id
+      assert_equal "portable receipt bytes", imported.file.download
+      assert_equal original_created_at.to_i, imported.created_at.to_i
+      assert_equal Date.new(2026, 7, 1), imported.purchased_on
+      assert_equal "Synthetic purchase", imported.notes
+
+      again = Family::EvidenceArchive.new(@target).import_from(zipfile, user: @target_user)
+      assert_equal 0, again[:receipts_created]
+      assert_equal 1, again[:receipts_existing]
+      assert_equal 1, @target.receipts.where(id: receipt.id).count
+    end
+  end
+
+  test "missing evidence bytes reject the archive before creating entities" do
+    entity = @source.financial_entities.create!(name: "Household evidence", kind: "household")
+    create_receipt(@source, @source_user, entity, nil, "receipt bytes")
+    export = Family::DataExporter.new(@source).generate_export
+    manifest = nil
+    Zip::File.open_buffer(export) { |zipfile| manifest = zipfile.read(Family::EvidenceArchive::MANIFEST_PATH) }
+    broken = Zip::OutputStream.write_buffer do |zipfile|
+      zipfile.put_next_entry(Family::EvidenceArchive::MANIFEST_PATH)
+      zipfile.write(manifest)
+    end
+
+    Zip::File.open_buffer(broken) do |zipfile|
+      assert_raises(Family::EvidenceArchive::Error) do
+        Family::EvidenceArchive.new(@target).import_from(zipfile, user: @target_user)
+      end
+    end
+    assert_not @target.financial_entities.exists?(name: "Household evidence")
+    assert_equal 0, @target.receipts.count
+  end
+
+  test "uses completed Sure import mappings for account and transaction allocations" do
+    entity = @source.financial_entities.create!(name: "Business activity", kind: "business")
+    source_transaction = transactions(:one)
+    source_account = source_transaction.entry.account
+    source_account.update!(financial_entity: entity)
+    source_transaction.update!(financial_entity: entity)
+    receipt = create_receipt(@source, @source_user, entity, source_transaction, "mapped receipt bytes")
+
+    target_account = @target.accounts.create!(
+      name: "Imported account", accountable: Depository.new, balance: 0, currency: "USD"
+    )
+    target_transaction = target_account.entries.create!(
+      name: "Imported purchase", date: Date.new(2026, 7, 1), amount: 12,
+      currency: "USD", entryable: Transaction.new
+    ).transaction
+    session = @target.import_sessions.create!(import_type: "SureImport", status: :complete)
+    session.source_mappings.create!(family: @target, source_type: "Account", source_id: source_account.id, target: target_account)
+    session.source_mappings.create!(family: @target, source_type: "Transaction", source_id: source_transaction.id, target: target_transaction)
+
+    export = Family::DataExporter.new(@source).generate_export
+    receipt.destroy!
+    Zip::File.open_buffer(export) do |zipfile|
+      result = Family::EvidenceArchive.new(@target).import_from(zipfile, user: @target_user, import_session: session)
+
+      assert_equal 1, result[:account_assignments_applied]
+      assert_equal 1, result[:transaction_assignments_applied]
+      assert_equal 0, result[:receipt_matches_unresolved]
+      assert_equal "Business activity", target_account.reload.financial_entity.name
+      assert_equal "Business activity", target_transaction.reload.financial_entity.name
+      assert_equal target_transaction, @target.receipts.find(receipt.id).matched_transaction
+    end
+  end
+
+  test "does not silently replace an existing receipt with changed metadata" do
+    original = create_receipt(@source, @source_user, nil, nil, "same evidence bytes")
+    export = Family::DataExporter.new(@source).generate_export
+    original.destroy!
+
+    changed = @target.receipts.new(
+      id: original.id, user: @target_user, name: "Test receipt",
+      purchased_on: Date.new(2026, 7, 1), notes: "Changed after import"
+    )
+    changed.file.attach(io: StringIO.new("same evidence bytes"), filename: "receipt.png", content_type: "image/png")
+    changed.save!
+
+    Zip::File.open_buffer(export) do |zipfile|
+      assert_raises(Family::EvidenceArchive::Error) do
+        Family::EvidenceArchive.new(@target).import_from(zipfile, user: @target_user)
+      end
+    end
+    assert_equal "Changed after import", @target.receipts.find(original.id).notes
+  end
+
+  test "exports only the selected family's receipt evidence" do
+    entity = @source.financial_entities.create!(name: "Household evidence", kind: "household")
+    own = create_receipt(@source, @source_user, entity, nil, "family one bytes")
+    foreign = create_receipt(@target, @target_user, nil, nil, "family two bytes")
+
+    Zip::File.open_buffer(Family::DataExporter.new(@source).generate_export) do |zipfile|
+      manifest = JSON.parse(zipfile.read(Family::EvidenceArchive::MANIFEST_PATH))
+      assert_equal [ own.id ], manifest.fetch("receipts").map { |row| row.fetch("id") }
+      assert_nil zipfile.find_entry("evidence/receipts/#{foreign.id}")
+    end
+  end
+
+  test "rejects an uploader outside the target family" do
+    create_receipt(@source, @source_user, nil, nil, "receipt bytes")
+
+    Zip::File.open_buffer(Family::DataExporter.new(@source).generate_export) do |zipfile|
+      assert_raises(Family::EvidenceArchive::Error) do
+        Family::EvidenceArchive.new(@target).import_from(zipfile, user: @source_user)
+      end
+    end
+    assert_equal 0, @target.receipts.count
+  end
+
+  private
+
+    def create_receipt(family, user, entity, transaction, bytes)
+      receipt = family.receipts.new(
+        user: user, financial_entity: entity, matched_transaction: transaction,
+        name: "Test receipt", purchased_on: Date.new(2026, 7, 1), notes: "Synthetic purchase"
+      )
+      receipt.file.attach(io: StringIO.new(bytes), filename: "receipt.png", content_type: "image/png")
+      receipt.save!
+      receipt
+    end
+end

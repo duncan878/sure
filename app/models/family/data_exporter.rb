@@ -47,6 +47,9 @@ class Family::DataExporter
       # Add all.ndjson
       zipfile.put_next_entry("all.ndjson")
       zipfile.write generate_ndjson
+
+      # Keep receipt files and financial entity allocations in the same export.
+      Family::EvidenceArchive.new(@family).write_to(zipfile)
     end
 
     # Rewind and return the StringIO
