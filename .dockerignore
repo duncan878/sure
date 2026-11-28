@@ -37,6 +37,9 @@
 !/app/assets/builds/.keep
 /public/assets
 
+# Keep local database, uploads and copied environment secrets out of images.
+/backups/
+
 # Ignore CI service files.
 /.github
 
