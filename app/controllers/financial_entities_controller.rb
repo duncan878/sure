@@ -1,9 +1,22 @@
 class FinancialEntitiesController < ApplicationController
-  before_action :require_non_guest!, except: :index
+  before_action :require_non_guest!, except: %i[index show]
 
   def index
     @entities = Current.family.financial_entities.order(:name)
     @accounts = Current.user.accessible_accounts.order(:name)
+    render layout: "settings"
+  end
+
+  def show
+    @entity = Current.family.financial_entities.find(params[:id])
+    year = if params[:financial_year].present?
+      Integer(params[:financial_year], exception: false)
+    else
+      Date.current.month >= 7 ? Date.current.year : Date.current.year - 1
+    end
+    raise ActionController::BadRequest, "Invalid financial year" unless year&.between?(1900, 2100)
+
+    @report = FinancialEntity::FinancialYearReport.new(entity: @entity, user: Current.user, start_year: year)
     render layout: "settings"
   end
 

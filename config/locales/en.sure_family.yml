@@ -1,6 +1,17 @@
 en:
   sure_family:
     entities:
+      overview: "Overview"
+      financial_year: "Financial year %{start}–%{end} (1 July to 30 June)"
+      previous_year: "Previous year"
+      next_year: "Next year"
+      cashflow_note: "Cashflow from reportable transactions. This is not a tax return or trust/SMSF accounting statement."
+      income: "Income"
+      expenses: "Expenses"
+      net_cashflow: "Net cashflow"
+      transaction_count: "Transactions"
+      view_transactions: "View transactions"
+      back: "Back to financial entities"
       title: Financial entities
       description: Assign the financial activity separately from who owns or paid from the account. A transaction assignment takes priority over its account default.
       add: Add entity

@@ -41,6 +41,16 @@
           <p class="text-sm text-secondary"><%= receipt.purchased_on || l(receipt.created_at.to_date) %> · <%= receipt.financial_entity&.name || t("sure_family.entities.unassigned") %> · <%= receipt.transaction_id ? t("sure_family.receipts.matched") : t("sure_family.receipts.unmatched") %></p>
           <p><%= link_to t("sure_family.receipts.open_file"), rails_blob_path(receipt.file, disposition: "inline"), target: "_blank", rel: "noopener", class: "text-sm text-primary underline" %></p>
           <% if receipt.notes.present? %><p class="text-sm text-secondary"><%= receipt.notes %></p><% end %>
+          <%= form_with url: receipt_path(receipt), method: :patch, scope: :receipt, class: "space-y-2" do |form| %>
+            <%= form.label :financial_entity_id, t("sure_family.entities.title"), class: "block text-sm text-secondary" %>
+            <div class="flex gap-2">
+              <%= form.select :financial_entity_id,
+                [[t("sure_family.entities.unassigned"), ""]] + @entities.map { |entity| [entity.name, entity.id] },
+                { selected: receipt.financial_entity_id },
+                class: "grow min-w-0 rounded-lg border border-secondary bg-container text-primary p-2" %>
+              <%= render DS::Button.new(text: t("sure_family.entities.save_assignment"), type: :submit) %>
+            </div>
+          <% end %>
           <%= form_with url: receipt_path(receipt), method: :patch, class: "space-y-2" do %>
             <%= label_tag "receipt_transaction_#{receipt.id}", t("sure_family.receipts.match_to"), class: "block text-sm text-secondary" %>
             <div class="flex gap-2">

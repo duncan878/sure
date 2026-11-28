@@ -50,6 +50,40 @@ class ReceiptsControllerTest < ActionDispatch::IntegrationTest
     assert_nil receipt.reload.transaction_id
   end
 
+  test "changes a captured receipt's entity without changing its evidence" do
+    receipt = @user.family.receipts.create!(
+      user: @user,
+      name: "Later allocation",
+      file: fixture_file_upload("profile_image.png", "image/png")
+    )
+    first = @user.family.financial_entities.create!(name: "Business", kind: "business")
+    second = @user.family.financial_entities.create!(name: "Personal", kind: "personal")
+    original_bytes = receipt.file.download
+
+    patch receipt_path(receipt), params: { receipt: { financial_entity_id: first.id } }
+    assert_redirected_to receipts_path
+    assert_equal first, receipt.reload.financial_entity
+
+    patch receipt_path(receipt), params: { receipt: { financial_entity_id: second.id } }
+    assert_equal second, receipt.reload.financial_entity
+    assert_equal original_bytes, receipt.file.download
+    assert_nil receipt.transaction_id
+  end
+
+  test "rejects another family's entity when changing a receipt" do
+    receipt = @user.family.receipts.create!(
+      user: @user,
+      name: "Private evidence",
+      file: fixture_file_upload("profile_image.png", "image/png")
+    )
+    other_entity = users(:empty).family.financial_entities.create!(name: "Elsewhere", kind: "personal")
+
+    patch receipt_path(receipt), params: { receipt: { financial_entity_id: other_entity.id } }
+
+    assert_response :not_found
+    assert_nil receipt.reload.financial_entity_id
+  end
+
   test "preserves a removed member's receipt for family admin recovery" do
     member = @user.family.users.create!(
       email: "removed-receipt-member@example.com", password: "Password1!", role: :member

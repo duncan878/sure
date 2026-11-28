@@ -23,6 +23,11 @@ class ReceiptsController < ApplicationController
 
   def update
     receipt = owned_receipts.find(params[:id])
+    if params[:receipt].present?
+      receipt.update!(financial_entity: selected_entity)
+      return redirect_to receipts_path, notice: t("sure_family.entities.assignment_saved"), status: :see_other
+    end
+
     transaction = if params[:transaction_id].present?
       Current.annotatable_entries.where(entryable_type: "Transaction").find_by!(entryable_id: params[:transaction_id]).transaction
     end

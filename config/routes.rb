@@ -483,7 +483,7 @@ Rails.application.routes.draw do
     delete :destroy_all, on: :collection
   end
 
-  resources :financial_entities, only: %i[index create update]
+  resources :financial_entities, only: %i[index show create update]
   patch "accounts/:id/financial_entity", to: "financial_entity_assignments#account", as: :account_financial_entity
   patch "transactions/:id/financial_entity", to: "financial_entity_assignments#transaction", as: :transaction_financial_entity
   resources :receipts, only: %i[index create update]

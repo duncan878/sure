@@ -10,6 +10,10 @@
         </p>
       </div>
 
+      <% if Current.family.financial_entities.exists? %>
+        <%= link_to t("sure_family.entities.title"), financial_entities_path, class: "text-sm text-primary underline" %>
+      <% end %>
+
       <%# Flash messages %>
       <% if flash[:alert].present? %>
         <div class="p-3 rounded-lg bg-destructive-surface text-sm text-destructive">

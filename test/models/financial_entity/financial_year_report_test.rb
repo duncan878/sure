@@ -1,0 +1,48 @@
+require "test_helper"
+
+class FinancialEntity::FinancialYearReportTest < ActiveSupport::TestCase
+  setup do
+    @user = users(:family_admin)
+    @family = @user.family
+    @account = accounts(:depository)
+    @transaction = transactions(:one)
+    @entity = @family.financial_entities.create!(name: "Business", kind: "business")
+    @other_entity = @family.financial_entities.create!(name: "Personal", kind: "personal")
+    transactions(:transfer_out).update!(financial_entity: @other_entity)
+    @year = Date.current.month >= 7 ? Date.current.year : Date.current.year - 1
+  end
+
+  test "uses the account default until a transaction has its own entity" do
+    @account.update!(financial_entity: @entity)
+
+    assert_equal 1, report(@entity).transaction_count
+    assert_equal 10, report(@entity).expense_money.amount
+    personal_before = report(@other_entity).expense_money.amount
+
+    @transaction.update!(financial_entity: @other_entity)
+
+    assert_equal 0, report(@entity).transaction_count
+    assert_equal 2, report(@other_entity).transaction_count
+    assert_equal personal_before + 10, report(@other_entity).expense_money.amount
+  end
+
+  test "uses July through June rather than the calendar year" do
+    @account.update!(financial_entity: @entity)
+    @transaction.entry.update!(date: Date.new(@year, 6, 30))
+
+    assert_equal 0, report(@entity).transaction_count
+    assert_equal 1, report(@entity, @year - 1).transaction_count
+  end
+
+  test "rejects a user from another family" do
+    assert_raises(ArgumentError) do
+      FinancialEntity::FinancialYearReport.new(entity: @entity, user: users(:empty), start_year: @year)
+    end
+  end
+
+  private
+
+    def report(entity, year = @year)
+      FinancialEntity::FinancialYearReport.new(entity: entity, user: @user, start_year: year)
+    end
+end
