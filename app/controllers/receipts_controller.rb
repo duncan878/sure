@@ -5,8 +5,8 @@ class ReceiptsController < ApplicationController
     @receipt_query = params[:receipt_query].to_s.strip.first(100)
     @transaction_query = params[:transaction_query].to_s.strip.first(100)
     @return_query_params = receipts_return_params
-    receipts = searched_receipts.includes(:financial_entity,
-      { matched_transaction: [ :financial_entity, { entry: { account: :financial_entity } } ] },
+    receipts = searched_receipts.includes(:financial_entity, :tags,
+      { matched_transaction: [ :financial_entity, :tags, { entry: { account: :financial_entity } } ] },
       file_attachment: :blob).order(created_at: :desc)
     per_page = safe_per_page(20)
     @unmatched_pagy, @unmatched_receipts = pagy(receipts.unmatched, limit: per_page, page_param: :unmatched_page)
@@ -21,6 +21,7 @@ class ReceiptsController < ApplicationController
         .to_set
     end
     @entities = Current.family.financial_entities.order(:name)
+    @tags = Current.family.tags.alphabetically.load
     @transactions = @transaction_query.present? ? matching_transactions.load : []
     @suggested_transactions = @unmatched_receipts.index_with do |receipt|
       Receipt::MatchSuggester.call(receipt, Current.annotatable_entries)
@@ -29,10 +30,11 @@ class ReceiptsController < ApplicationController
   end
 
   def create
-    receipt = Current.family.receipts.new(receipt_params.except(:financial_entity_id))
+    receipt = Current.family.receipts.new(receipt_params.except(:financial_entity_id, :tag_ids))
     receipt.user = Current.user
     receipt.name = receipt.file.filename.to_s if receipt.name.blank? && receipt.file.attached?
     receipt.financial_entity = selected_entity
+    receipt.tags = selected_tags if receipt_params.key?(:tag_ids)
     receipt.extraction_status = "pending"
     if receipt.save
       ExtractReceiptDetailsJob.perform_later(receipt)
@@ -55,7 +57,8 @@ class ReceiptsController < ApplicationController
       attributes = {}
       attributes[:financial_entity] = selected_entity if receipt_params.key?(:financial_entity_id)
       attributes.merge!(receipt_params.slice(:name, :purchased_on, :notes, :recorded_amount, :amount_currency))
-      if receipt.update_details_and_activity_entity(attributes, user: Current.user)
+      tags = selected_tags if receipt_params.key?(:tag_ids)
+      if receipt.update_details_and_activity_entity(attributes, user: Current.user, tags:)
         return redirect_to receipts_return_path, notice: t("sure_family.receipts.details_saved"), status: :see_other
       end
       return redirect_to receipts_return_path, alert: receipt.errors.full_messages.to_sentence, status: :see_other
@@ -126,7 +129,11 @@ class ReceiptsController < ApplicationController
     end
 
     def receipt_params
-      params.require(:receipt).permit(:name, :purchased_on, :notes, :financial_entity_id, :file, :recorded_amount, :amount_currency)
+      params.require(:receipt).permit(:name, :purchased_on, :notes, :financial_entity_id, :file, :recorded_amount, :amount_currency, tag_ids: [])
+    end
+
+    def selected_tags
+      Current.family.tags.where(id: Array(receipt_params[:tag_ids]).reject(&:blank?)).to_a
     end
 
     def selected_entity

@@ -21,4 +21,14 @@ class ReceiptTest < ActiveSupport::TestCase
     assert_not receipt.valid?
     assert receipt.errors[:amount_currency].present?
   end
+
+  test "a receipt cannot use another family's tag" do
+    user = users(:family_admin)
+    other_tag = users(:empty).family.tags.create!(name: "Private tax tag")
+    receipt = user.family.receipts.new(user:, name: "Evidence", tags: [ other_tag ])
+    receipt.file.attach(io: StringIO.new("receipt bytes"), filename: "receipt.png", content_type: "image/png")
+
+    assert_not receipt.valid?
+    assert receipt.errors[:tags].present?
+  end
 end

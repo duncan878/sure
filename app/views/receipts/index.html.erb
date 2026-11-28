@@ -26,6 +26,7 @@
             <%= form.label :financial_entity_id, t("sure_family.entities.title"), class: "block text-sm text-secondary" %>
             <%= form.select :financial_entity_id, [[t("sure_family.entities.unassigned"), ""]] + @entities.map { |entity| [entity.name, entity.id] }, {}, class: "w-full rounded-lg border border-secondary bg-container text-primary p-2" %>
           </div>
+          <%= render DS::TagSelect.new(form: form, tags: @tags, selected_ids: []) %>
           <div>
             <%= form.label :notes, t("sure_family.receipts.notes"), class: "block text-sm text-secondary" %>
             <%= form.text_area :notes, rows: 2, class: "w-full rounded-lg border border-secondary bg-container text-primary p-2" %>

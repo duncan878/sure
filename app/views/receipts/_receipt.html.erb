@@ -39,6 +39,11 @@
       class: "w-full rounded-lg border border-secondary bg-container text-primary p-2" %>
     <% if receipt.transaction_id %>
       <p class="text-sm text-secondary"><%= t("sure_family.receipts.matched_details_note") %></p>
+      <% if receipt.matched_transaction.tags.any? %>
+        <p class="text-sm text-secondary"><%= t("sure_family.receipts.linked_expense_tags", tags: receipt.matched_transaction.tags.map(&:name).join(", ")) %></p>
+      <% end %>
+    <% else %>
+      <%= render DS::TagSelect.new(form: form, tags: @tags, selected_ids: receipt.tag_ids) %>
     <% end %>
     <%= form.label :notes, t("sure_family.receipts.notes"), class: "block text-sm text-secondary" %>
     <%= form.text_area :notes, value: receipt.notes, rows: 2, class: "w-full rounded-lg border border-secondary bg-container text-primary p-2" %>

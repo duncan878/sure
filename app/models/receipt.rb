@@ -10,6 +10,8 @@ class Receipt < ApplicationRecord
   belongs_to :user, optional: true
   belongs_to :financial_entity, optional: true
   belongs_to :matched_transaction, class_name: "Transaction", foreign_key: :transaction_id, optional: true, inverse_of: :receipts
+  has_many :taggings, as: :taggable, dependent: :destroy
+  has_many :tags, through: :taggings
   has_one_attached :file
 
   before_validation :normalize_amount_currency
@@ -19,6 +21,7 @@ class Receipt < ApplicationRecord
   validate :amount_currency_is_supported
   validate :file_is_present_and_supported
   validate :associations_belong_to_family
+  validate :tags_belong_to_family
 
   scope :unmatched, -> { where(transaction_id: nil) }
 
@@ -67,6 +70,8 @@ class Receipt < ApplicationRecord
       end
 
       entry.entryable.financial_entity = financial_entity
+      receipt_tag_ids = family.tags.where(id: tag_ids).pluck(:id)
+      entry.entryable.tag_ids = (entry.entryable.tag_ids + receipt_tag_ids).uniq
       entry.entryable.extra = (entry.entryable.extra || {}).merge("created_from_receipt_id" => id)
       if entry.save
         update!(matched_transaction: entry.transaction)
@@ -77,7 +82,7 @@ class Receipt < ApplicationRecord
     end
   end
 
-  def update_details_and_activity_entity(attributes, user:)
+  def update_details_and_activity_entity(attributes, user:, tags: nil)
     with_lock do
       transaction = matched_transaction if attributes.key?(:financial_entity)
       transaction.lock! if transaction
@@ -90,7 +95,10 @@ class Receipt < ApplicationRecord
       end
 
       saved = update(attributes)
-      transaction.update!(financial_entity: financial_entity) if saved && activity_entity_changed
+      if saved
+        self.tags = tags if tags
+        transaction.update!(financial_entity: financial_entity) if activity_entity_changed
+      end
       saved
     end
   end
@@ -108,6 +116,12 @@ class Receipt < ApplicationRecord
       end
 
       transaction.update!(financial_entity: financial_entity) if financial_entity && !transaction.financial_entity
+      new_tags = family.tags.where(id: tag_ids).where.not(id: transaction.tag_ids).to_a
+      if new_tags.any?
+        transaction.tags << new_tags
+        transaction.lock_attr!(:tag_ids)
+        transaction.entry.mark_user_modified!
+      end
       update!(matched_transaction: transaction)
     end
   end
@@ -140,5 +154,9 @@ class Receipt < ApplicationRecord
       return unless matched_transaction
 
       errors.add(:matched_transaction, :invalid) if matched_transaction.entry&.account&.family_id != family_id
+    end
+
+    def tags_belong_to_family
+      errors.add(:tags, :invalid) if tags.any? { |tag| tag.family_id != family_id }
     end
 end

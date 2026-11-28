@@ -11,7 +11,7 @@ class Receipt::BankReconciliationTest < ActiveSupport::TestCase
       @receipt = @family.receipts.create!(
         user: @user, name: "Workshop supplies", purchased_on: Date.new(2026, 7, 8),
         recorded_amount: BigDecimal("42.35"), amount_currency: "USD", notes: "Project supplies",
-        financial_entity: @entity,
+        financial_entity: @entity, tags: [ tags(:two) ],
         file: { io: file, filename: "receipt.png", content_type: "image/png" }
       )
     end
@@ -20,7 +20,7 @@ class Receipt::BankReconciliationTest < ActiveSupport::TestCase
       currency: "USD", notes: @receipt.notes, entryable: Transaction.new
     )
     assert @receipt.create_manual_expense(@source_entry)
-    @source_entry.transaction.update!(category: categories(:food_and_drink), tags: [ tags(:one) ])
+    @source_entry.transaction.update!(category: categories(:food_and_drink), tags: [ tags(:one), tags(:two) ])
     @bank_entry = create_transaction(
       account: accounts(:connected), name: "BANK PURCHASE", date: Date.new(2026, 7, 10),
       amount: BigDecimal("42.35"), currency: "USD", notes: "Bank memo",
@@ -45,6 +45,7 @@ class Receipt::BankReconciliationTest < ActiveSupport::TestCase
     assert_equal @entity, @bank_entry.transaction.reload.financial_entity
     assert_equal categories(:food_and_drink), @bank_entry.transaction.category
     assert_includes @bank_entry.transaction.tags, tags(:one)
+    assert_includes @bank_entry.transaction.tags, tags(:two)
     assert_equal "Bank memo\n\nProject supplies", @bank_entry.reload.notes
     assert_equal BigDecimal("0"), @source_entry.reload.amount
     assert @source_entry.excluded?

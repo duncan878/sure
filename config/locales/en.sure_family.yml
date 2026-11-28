@@ -64,6 +64,7 @@ en:
       save_details: Save receipt details
       details_saved: Receipt details saved.
       matched_details_note: This choice controls the linked expense's entity when you can edit it. Use account default to clear the override. Receipt date and total edits do not change the transaction.
+      linked_expense_tags: "Expense tags: %{tags}. Change these from the transaction."
       entity_update_not_allowed: You cannot change the linked transaction's entity from this account.
       entity_match_conflict: This receipt and transaction have different entity allocations. Change one allocation before matching them.
       manual_expense_match_locked: Use Review bank match to move this receipt from its manual expense to an imported payment.

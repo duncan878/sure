@@ -10,6 +10,7 @@ class ReceiptsControllerTest < ActionDispatch::IntegrationTest
 
     assert_response :success
     assert_select "input[type=file][name='receipt[file]']"
+    assert_select "form[action='#{receipts_path}'] input[name='receipt[tag_ids][]']"
     assert_select "h2", text: /Unmatched receipts/
   end
 
@@ -117,6 +118,47 @@ class ReceiptsControllerTest < ActionDispatch::IntegrationTest
     patch receipt_path(receipt), params: { transaction_id: "" }
     assert_nil receipt.reload.transaction_id
     assert receipt.file.attached?
+  end
+
+  test "captures family tags and carries them onto a matched expense" do
+    other_tag = users(:empty).family.tags.create!(name: "Other family")
+    transaction = transactions(:one)
+    transaction.tags = [ tags(:two) ]
+
+    post receipts_path, params: {
+      receipt: {
+        name: "Tax review evidence", tag_ids: [ tags(:one).id, other_tag.id ],
+        file: fixture_file_upload("profile_image.png", "image/png")
+      }
+    }
+    receipt = Receipt.order(:created_at).last
+    assert_equal [ tags(:one).id ], receipt.tag_ids
+    original_bytes = receipt.file.download
+
+    patch receipt_path(receipt), params: { transaction_id: transaction.id }
+
+    assert_redirected_to receipts_path
+    assert_equal [ tags(:one).id, tags(:two).id ].sort, transaction.reload.tag_ids.sort
+    assert_equal transaction, receipt.reload.matched_transaction
+    assert_equal original_bytes, receipt.file.download
+
+    get receipts_path
+    assert_select "p", text: /Expense tags:.*Trips/
+  end
+
+  test "invalid unmatched receipt details do not change its tags" do
+    receipt = @user.family.receipts.create!(
+      user: @user, name: "Tax review evidence", tags: [ tags(:one) ],
+      file: fixture_file_upload("profile_image.png", "image/png")
+    )
+
+    patch receipt_path(receipt), params: {
+      receipt: { recorded_amount: "-1", tag_ids: [ tags(:two).id ] }
+    }
+
+    assert_redirected_to receipts_path
+    assert_equal [ tags(:one).id ], receipt.reload.tag_ids
+    assert_nil receipt.recorded_amount
   end
 
   test "shows a possible transaction match but waits for confirmation" do

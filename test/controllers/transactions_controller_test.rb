@@ -294,7 +294,7 @@ class TransactionsControllerTest < ActionDispatch::IntegrationTest
     receipt = @user.family.receipts.create!(
       user: @user, name: "Workshop supplies", purchased_on: Date.new(2026, 7, 8),
       recorded_amount: BigDecimal("42.35"), amount_currency: "USD", notes: "For project",
-      financial_entity: entity, file: fixture_file_upload("profile_image.png", "image/png")
+      financial_entity: entity, tags: [ tags(:one) ], file: fixture_file_upload("profile_image.png", "image/png")
     )
     original_bytes = receipt.file.download
 
@@ -304,6 +304,7 @@ class TransactionsControllerTest < ActionDispatch::IntegrationTest
     assert_select "input[name='entry[name]'][value='Workshop supplies']"
     assert_select "input[name='entry[date]'][value='2026-07-08']"
     assert_select "input[name='entry[nature]'][value='outflow']"
+    assert_select "button[data-tag-id='#{tags(:one).id}'][aria-selected='true']"
 
     params = {
       receipt_id: receipt.id,
@@ -324,6 +325,7 @@ class TransactionsControllerTest < ActionDispatch::IntegrationTest
     assert_equal Date.new(2026, 7, 8), created_entry.date
     assert_equal personal_entity, created_entry.account.owner_financial_entity
     assert_equal entity, created_entry.transaction.financial_entity
+    assert_includes created_entry.transaction.tags, tags(:one)
     assert_equal created_entry.transaction, receipt.reload.matched_transaction
     assert_equal original_bytes, receipt.file.download
 

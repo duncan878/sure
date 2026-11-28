@@ -684,6 +684,7 @@ class TransactionsController < ApplicationController
         currency: @source_receipt.amount_currency,
         notes: @source_receipt.notes
       )
+      @entry.entryable.tag_ids = @source_receipt.tag_ids
     end
 
     def receipt_from_params
