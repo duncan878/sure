@@ -486,7 +486,9 @@ Rails.application.routes.draw do
   resources :financial_entities, only: %i[index show create update]
   patch "accounts/:id/financial_entity", to: "financial_entity_assignments#account", as: :account_financial_entity
   patch "transactions/:id/financial_entity", to: "financial_entity_assignments#transaction", as: :transaction_financial_entity
-  resources :receipts, only: %i[index create update]
+  resources :receipts, only: %i[index create update] do
+    post :extract, on: :member
+  end
 
   namespace :tag do
     resource :dropdown, only: :show

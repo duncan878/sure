@@ -44,6 +44,42 @@ class ReceiptsControllerTest < ActionDispatch::IntegrationTest
     assert receipt.file.attached?
   end
 
+  test "shows a possible transaction match but waits for confirmation" do
+    entry = entries(:transaction)
+    entry.update!(date: Date.current, amount: 13.20, currency: "AUD")
+    receipt = @user.family.receipts.create!(
+      user: @user, name: "Shop", suggested_purchased_on: Date.current,
+      suggested_amount: 13.20, extraction_status: "complete",
+      file: fixture_file_upload("profile_image.png", "image/png")
+    )
+
+    get receipts_path
+
+    assert_response :success
+    assert_select "form[action='#{receipt_path(receipt)}'] input[name='transaction_id'][value='#{entry.entryable_id}']"
+    assert_nil receipt.reload.transaction_id
+
+    receipt.update!(purchased_on: Date.current, suggested_purchased_on: Date.current - 30.days)
+    get receipts_path
+    assert_select "form[action='#{receipt_path(receipt)}'] input[name='transaction_id'][value='#{entry.entryable_id}']"
+  end
+
+  test "queues reading for an existing receipt without changing its evidence" do
+    receipt = @user.family.receipts.create!(
+      user: @user, name: "Older receipt",
+      file: fixture_file_upload("profile_image.png", "image/png")
+    )
+    original = receipt.file.download
+
+    assert_enqueued_with(job: ExtractReceiptDetailsJob, args: [ receipt ]) do
+      post extract_receipt_path(receipt)
+    end
+
+    assert_redirected_to receipts_path
+    assert_equal "pending", receipt.reload.extraction_status
+    assert_equal original, receipt.file.download
+  end
+
   test "finds older transactions by description, account, or purchase date" do
     entry = entries(:transaction)
     entry.update!(name: "Historical camera supplies", date: Date.new(2023, 7, 12))

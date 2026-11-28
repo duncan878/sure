@@ -3,6 +3,18 @@
   <p class="text-sm text-secondary"><%= receipt.purchased_on || l(receipt.created_at.to_date) %> · <%= receipt.financial_entity&.name || t("sure_family.entities.unassigned") %> · <%= receipt.transaction_id ? t("sure_family.receipts.matched") : t("sure_family.receipts.unmatched") %></p>
   <p><%= link_to t("sure_family.receipts.open_file"), rails_blob_path(receipt.file, disposition: "inline"), target: "_blank", rel: "noopener", class: "text-sm text-primary underline" %></p>
   <% if receipt.notes.present? %><p class="text-sm text-secondary"><%= receipt.notes %></p><% end %>
+  <% if receipt.extraction_status == "pending" %>
+    <p class="text-sm text-secondary"><%= t("sure_family.receipts.extraction_pending") %></p>
+  <% elsif receipt.extraction_status == "complete" %>
+    <% if receipt.suggested_purchased_on || receipt.suggested_amount %>
+      <p class="text-sm text-secondary"><%= t("sure_family.receipts.extraction_suggestion", date: receipt.suggested_purchased_on || "–", amount: receipt.suggested_amount ? number_to_currency(receipt.suggested_amount, unit: "$", precision: 2) : "–") %></p>
+    <% else %>
+      <p class="text-sm text-secondary"><%= t("sure_family.receipts.extraction_empty") %></p>
+    <% end %>
+  <% elsif receipt.extraction_status == "failed" %>
+    <p class="text-sm text-secondary"><%= t("sure_family.receipts.extraction_failed") %></p>
+  <% end %>
+  <%= button_to t("sure_family.receipts.extract_again"), extract_receipt_path(receipt), class: "text-sm text-primary underline" %>
   <%= form_with url: receipt_path(receipt), method: :patch, scope: :receipt, class: "space-y-2" do |form| %>
     <%= form.label :financial_entity_id, t("sure_family.entities.title"), class: "block text-sm text-secondary" %>
     <div class="flex gap-2">
@@ -12,24 +24,38 @@
         class: "grow min-w-0 rounded-lg border border-secondary bg-container text-primary p-2" %>
       <%= render DS::Button.new(text: t("sure_family.entities.save_assignment"), type: :submit) %>
     </div>
+    <%= form.label :purchased_on, t("sure_family.receipts.date"), class: "block text-sm text-secondary" %>
+    <%= form.date_field :purchased_on, value: receipt.purchased_on || receipt.suggested_purchased_on, class: "w-full rounded-lg border border-secondary bg-container text-primary p-2" %>
   <% end %>
   <% if receipt.transaction_id %>
     <%= form_with url: receipt_path(receipt), method: :patch do %>
       <%= hidden_field_tag :transaction_id, "" %>
       <%= render DS::Button.new(text: t("sure_family.receipts.unmatch"), type: :submit) %>
     <% end %>
-  <% elsif @transactions.any? %>
-    <%= form_with url: receipt_path(receipt), method: :patch, class: "space-y-2" do %>
-      <%= hidden_field_tag :transaction_query, @transaction_query %>
-      <%= label_tag "receipt_transaction_#{receipt.id}", t("sure_family.receipts.match_to"), class: "block text-sm text-secondary" %>
-      <div class="flex gap-2">
-        <%= select_tag :transaction_id,
-          options_for_select(@transactions.map { |entry| ["#{entry.date} · #{entry.name} · #{entry.account.name}", entry.entryable_id] }),
-          id: "receipt_transaction_#{receipt.id}", class: "grow min-w-0 rounded-lg border border-secondary bg-container text-primary p-2" %>
-        <%= render DS::Button.new(text: t("sure_family.entities.save_assignment"), type: :submit) %>
-      </div>
-    <% end %>
   <% else %>
-    <p class="text-sm text-secondary"><%= t("sure_family.receipts.no_matching_transactions") %></p>
+    <% if @suggested_transactions.fetch(receipt, []).any? %>
+      <p class="text-sm text-secondary"><%= t("sure_family.receipts.likely_matches") %></p>
+      <% @suggested_transactions.fetch(receipt).each do |entry| %>
+        <%= form_with url: receipt_path(receipt), method: :patch, class: "flex gap-2 items-center" do %>
+          <%= hidden_field_tag :transaction_id, entry.entryable_id %>
+          <span class="grow text-sm text-secondary"><%= entry.date %> · <%= entry.name %> · <%= number_to_currency(entry.amount, unit: "$", precision: 2) %> · <%= entry.account.name %></span>
+          <%= render DS::Button.new(text: t("sure_family.receipts.confirm_match"), type: :submit) %>
+        <% end %>
+      <% end %>
+    <% end %>
+    <% if @transactions.any? %>
+      <%= form_with url: receipt_path(receipt), method: :patch, class: "space-y-2" do %>
+        <%= hidden_field_tag :transaction_query, @transaction_query %>
+        <%= label_tag "receipt_transaction_#{receipt.id}", t("sure_family.receipts.match_to"), class: "block text-sm text-secondary" %>
+        <div class="flex gap-2">
+          <%= select_tag :transaction_id,
+            options_for_select(@transactions.map { |entry| ["#{entry.date} · #{entry.name} · #{entry.account.name}", entry.entryable_id] }),
+            id: "receipt_transaction_#{receipt.id}", class: "grow min-w-0 rounded-lg border border-secondary bg-container text-primary p-2" %>
+          <%= render DS::Button.new(text: t("sure_family.entities.save_assignment"), type: :submit) %>
+        </div>
+      <% end %>
+    <% else %>
+      <p class="text-sm text-secondary"><%= t("sure_family.receipts.no_matching_transactions") %></p>
+    <% end %>
   <% end %>
 </article>

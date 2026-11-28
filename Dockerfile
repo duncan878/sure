@@ -8,9 +8,9 @@ FROM registry.docker.com/library/ruby:$RUBY_VERSION-slim AS base
 WORKDIR /rails
 
 # Install base packages
-# poppler-utils provides pdftoppm, required for the PDF vision processing path
+# poppler-utils renders PDFs; tesseract-ocr reads receipt photographs locally.
 RUN apt-get update -qq \
-    && apt-get install --no-install-recommends -y curl libvips postgresql-client libyaml-0-2 procps libjemalloc2 poppler-utils \
+    && apt-get install --no-install-recommends -y curl libvips postgresql-client libyaml-0-2 procps libjemalloc2 poppler-utils tesseract-ocr \
     && rm -rf /var/lib/apt/lists /var/cache/apt/archives
 
 # Set production environment

@@ -7,6 +7,9 @@ class ReceiptsController < ApplicationController
     @entities = Current.family.financial_entities.order(:name)
     @transaction_query = params[:transaction_query].to_s.strip.first(100)
     @transactions = matching_transactions.load
+    @suggested_transactions = @unmatched_receipts.index_with do |receipt|
+      Receipt::MatchSuggester.call(receipt, Current.annotatable_entries)
+    end
     render layout: "settings"
   end
 
@@ -15,7 +18,9 @@ class ReceiptsController < ApplicationController
     receipt.user = Current.user
     receipt.name = receipt.file.filename.to_s if receipt.name.blank? && receipt.file.attached?
     receipt.financial_entity = selected_entity
+    receipt.extraction_status = "pending"
     if receipt.save
+      ExtractReceiptDetailsJob.perform_later(receipt)
       redirect_to receipts_path, notice: t("sure_family.receipts.saved"), status: :see_other
     else
       redirect_to receipts_path, alert: receipt.errors.full_messages.to_sentence, status: :see_other
@@ -25,7 +30,10 @@ class ReceiptsController < ApplicationController
   def update
     receipt = owned_receipts.find(params[:id])
     if params[:receipt].present?
-      receipt.update!(financial_entity: selected_entity)
+      attributes = {}
+      attributes[:financial_entity] = selected_entity if receipt_params.key?(:financial_entity_id)
+      attributes[:purchased_on] = receipt_params[:purchased_on] if receipt_params.key?(:purchased_on)
+      receipt.update!(attributes)
       return redirect_to receipts_path, notice: t("sure_family.entities.assignment_saved"), status: :see_other
     end
 
@@ -35,6 +43,13 @@ class ReceiptsController < ApplicationController
     receipt.update!(matched_transaction: transaction)
     redirect_to receipts_path(transaction_query: params[:transaction_query].presence),
                 notice: t("sure_family.receipts.match_saved"), status: :see_other
+  end
+
+  def extract
+    receipt = owned_receipts.find(params[:id])
+    receipt.update!(extraction_status: "pending")
+    ExtractReceiptDetailsJob.perform_later(receipt)
+    redirect_to receipts_path, notice: t("sure_family.receipts.extraction_queued"), status: :see_other
   end
 
   private

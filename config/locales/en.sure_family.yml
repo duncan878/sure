@@ -75,3 +75,11 @@ en:
       search_hint: Search description, account, or YYYY-MM-DD date
       search: Search
       no_matching_transactions: No matching transactions found. Your receipt stays in the inbox.
+      extraction_pending: Reading receipt locally…
+      extraction_suggestion: "Suggested purchase date: %{date} · Amount: %{amount}. Please verify against the receipt."
+      extraction_empty: No date or total found. You can still enter details and match manually.
+      extraction_failed: Text could not be read. Your original receipt is safe.
+      extraction_queued: Receipt reading queued.
+      extract_again: Read receipt again
+      likely_matches: Possible matches — confirm the right transaction
+      confirm_match: Match
