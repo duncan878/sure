@@ -52,7 +52,29 @@ class Receipt::DetailsParserTest < ActiveSupport::TestCase
     details = Receipt::DetailsParser.call("STORE\nTotal\n$22.55\nGST included in the total $2.05")
 
     assert_equal BigDecimal("22.55"), details[:amount]
-    assert_nil details[:gst]
+    assert_equal BigDecimal("2.05"), details[:gst]
+  end
+
+  test "reads a separated printed GST amount from focused totals OCR" do
+    text = <<~TEXT
+      HARDWARE SHOP
+      GST INCLUDED IN THE TOTAL
+      EFT
+      SAVINGS
+      $1.38
+      $308.33
+      $308.33
+      $28.05
+      $308.33
+    TEXT
+
+    assert_equal BigDecimal("28.05"), Receipt::DetailsParser.gst_from_totals_text(text, total: BigDecimal("308.33"))
+  end
+
+  test "does not guess GST from ambiguous focused amounts" do
+    text = "GST INCLUDED IN THE TOTAL\n$308.33\n$20.00\n$10.00\n$308.33"
+
+    assert_nil Receipt::DetailsParser.gst_from_totals_text(text, total: BigDecimal("308.33"))
   end
 
   test "does not guess a separated total from unrelated amounts" do

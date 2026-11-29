@@ -15,6 +15,29 @@ class Receipt::TextExtractor
     end.to_s.first(MAX_TEXT_LENGTH)
   end
 
+  # A narrow second pass can separate the small printed GST amount from a
+  # nearby large total when full-page Vision OCR merges those figures.
+  def self.totals_text(receipt)
+    return unless receipt.file.blob.image? && ENV["VISION_OCR_TOKEN"].present?
+
+    bytes = receipt.file.download
+    image = Vips::Image.new_from_buffer(bytes, "").autorot
+    top = (image.height * 0.5).floor
+    height = [ (image.height * 0.3).ceil, image.height - top ].min
+    return if height < 1
+
+    Dir.mktmpdir("receipt-totals-ocr-") do |directory|
+      crop = image.crop(0, top, image.width, height)
+      crop = crop.resize(2400.0 / crop.width) if crop.width > 2400
+      path = File.join(directory, "totals.png")
+      crop.write_to_file(path)
+      Receipt::LocalVision.call(path, content_type: "image/png")
+    end
+  rescue StandardError => error
+    Rails.logger.warn("Receipt totals OCR unavailable: #{error.class.name}")
+    nil
+  end
+
   def self.pdf_text(bytes, directory)
     text = begin
       Pdf::TextExtractor.pages(bytes, max_pages: 2).join("\n")

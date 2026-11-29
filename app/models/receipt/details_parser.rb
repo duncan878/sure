@@ -15,6 +15,28 @@ class Receipt::DetailsParser
     { name: (name_from(lines) if date || amount), date:, amount:, gst: gst_from(lines, total: amount) }
   end
 
+  def self.gst_from_totals_text(text, total:)
+    return unless total&.positive?
+
+    lines = text.to_s.lines.map(&:strip).reject(&:blank?)
+    direct = gst_from(lines, total:)
+    return direct if direct
+
+    label_index = lines.rindex { |line| line.match?(/\bgst\s+included\s+in\s+the\s+total\b/i) }
+    return unless label_index
+
+    amounts = (lines[(label_index + 1)..(label_index + 12)] || []).each_with_index.filter_map do |line, index|
+      value = line.match(STANDALONE_AMOUNT_PATTERN)
+      [ index, BigDecimal("#{value[1].delete(',')}.#{value[2]}") ] if value
+    end
+    total_positions = amounts.filter_map { |index, value| index if value == total }
+    total_positions.each_cons(2) do |first, last|
+      between = amounts.filter_map { |index, value| value if index > first && index < last && value.positive? && value < total }
+      return between.first if between.one?
+    end
+    nil
+  end
+
   def self.name_from(lines)
     return "Bunnings Warehouse" if lines.first&.match?(/\A[bs]unning[es]\z/i) && lines.second&.match?(/\Awarehouse\z/i)
 
@@ -80,10 +102,11 @@ class Receipt::DetailsParser
   def self.gst_from(lines, total:)
     candidates = lines.filter_map do |line|
       next unless line.match?(/\bgst\b/i)
-      next if line.match?(/\bgst[- ]free\b|\b(?:includes?|including)\s+gst\b|\bgst\s+included\b/i)
+      next if line.match?(/\bgst[- ]free\b|\b(?:includes?|including)\s+gst\b/i)
 
       value = line.gsub(/\d+(?:\.\d+)?\s*%/, "").scan(AMOUNT_PATTERN).last
-      BigDecimal("#{value[0].delete(',')}.#{value[1]}") if value
+      amount = BigDecimal("#{value[0].delete(',')}.#{value[1]}") if value
+      amount if amount && (!line.match?(/\bgst\s+included\b/i) || amount != total)
     end
     amount = candidates.last
     amount if amount && (!total || amount <= total)
