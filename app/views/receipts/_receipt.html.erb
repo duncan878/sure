@@ -1,6 +1,6 @@
 <article class="border-b border-primary py-3 space-y-2">
   <p class="text-primary font-medium"><%= receipt.name %></p>
-  <p class="text-sm text-secondary"><%= l(receipt.purchased_on || receipt.suggested_purchased_on || receipt.created_at.in_time_zone.to_date) %> · <%= receipt.activity_financial_entity&.name || t("sure_family.entities.unassigned") %> · <%= receipt.transaction_id ? t("sure_family.receipts.matched") : t("sure_family.receipts.unmatched") %></p>
+  <p class="text-sm text-secondary"><%= l(receipt.financial_year_date) %> · <%= receipt.activity_financial_entity&.name || t("sure_family.entities.unassigned") %> · <%= receipt.transaction_id ? t("sure_family.receipts.matched") : t("sure_family.receipts.unmatched") %></p>
   <% if receipt.recorded_amount %>
     <p class="text-sm text-secondary"><%= t("sure_family.receipts.recorded_total", currency: receipt.amount_currency, amount: number_to_currency(receipt.recorded_amount, unit: "", precision: 2).strip) %></p>
   <% end %>

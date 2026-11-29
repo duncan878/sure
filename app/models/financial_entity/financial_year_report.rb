@@ -24,7 +24,7 @@ class FinancialEntity::FinancialYearReport
     return 0 if user.guest?
 
     @unmatched_receipt_count ||= Receipt.visible_to(user).unmatched
-      .for_activity_financial_entity(entity.id).for_financial_year(start_year).count
+      .for_activity_financial_entity(entity.id).for_financial_year(start_year, time_zone: entity.family.resolved_time_zone).count
   end
 
   def expense_categories = category_rows("expense")

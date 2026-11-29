@@ -120,7 +120,7 @@ class ReceiptsController < ApplicationController
         tag = Current.family.tags.find_by(id: @tag_filter_id)
         scope = tag ? scope.tagged_with(tag.id) : scope.none
       end
-      scope = scope.for_financial_year(@financial_year) if @financial_year
+      scope = scope.for_financial_year(@financial_year, time_zone: Current.family.resolved_time_zone) if @financial_year
       return scope if @receipt_query.blank?
 
       if @receipt_query.match?(/\A\d{4}-\d{2}-\d{2}\z/)

@@ -55,7 +55,7 @@ class Family::DataExporterTest < ActiveSupport::TestCase
     assert zip_data.is_a?(StringIO)
 
     # Check that the zip contains all expected files
-    expected_files = [ "version.txt", "accounts.csv", "transactions.csv", "receipts.csv", "trades.csv", "categories.csv", "merchants.csv", "rules.csv", "attachments.json", "all.ndjson", "evidence/manifest.json" ]
+    expected_files = [ "version.txt", "accounts.csv", "transactions.csv", "entity_transactions.csv", "receipts.csv", "trades.csv", "categories.csv", "merchants.csv", "rules.csv", "attachments.json", "all.ndjson", "evidence/manifest.json" ]
 
     Zip::File.open_buffer(zip_data) do |zip|
       actual_files = zip.entries.map(&:name)
@@ -188,6 +188,7 @@ class Family::DataExporterTest < ActiveSupport::TestCase
                    CSV.parse(transactions_csv, headers: true).headers
 
       assert_equal Family::DataExporter::RECEIPTS_CSV_HEADERS, CSV.parse(zip.read("receipts.csv"), headers: true).headers
+      assert_equal Family::DataExporter::ENTITY_TRANSACTIONS_CSV_HEADERS, CSV.parse(zip.read("entity_transactions.csv"), headers: true).headers
 
       # Check trades.csv
       trades_csv = zip.read("trades.csv")
@@ -210,14 +211,20 @@ class Family::DataExporterTest < ActiveSupport::TestCase
 
   test "receipt index links original evidence and separates activity from payment ownership" do
     owner = @family.financial_entities.create!(name: "Duncan", kind: "personal")
+    household = @family.financial_entities.create!(name: "Household", kind: "household")
     activity = @family.financial_entities.create!(name: "BallCraft", kind: "business")
     account = @family.accounts.create!(
       name: "Personal card", accountable: CreditCard.new, balance: 0, currency: "AUD",
-      financial_entity: owner, owner_financial_entity: owner
+      financial_entity: household, owner_financial_entity: owner
     )
     transaction = account.entries.create!(
       name: "Business supplies", date: Date.new(2026, 7, 12), amount: 42.35,
       currency: "AUD", entryable: Transaction.new(financial_entity: activity)
+    ).transaction
+    transaction.attachments.attach(io: StringIO.new("synthetic invoice bytes"), filename: "invoice.pdf", content_type: "application/pdf")
+    default_transaction = account.entries.create!(
+      name: "Household supplies", date: Date.new(2026, 6, 30), amount: 12,
+      currency: "AUD", entryable: Transaction.new
     ).transaction
     receipt = @family.receipts.new(
       user: users(:family_admin), matched_transaction: transaction, name: "=BUNNINGS",
@@ -262,12 +269,44 @@ class Family::DataExporterTest < ActiveSupport::TestCase
       pending_row = rows.find { |item| item["receipt_id"] == pending.id }
       assert_equal "unmatched", pending_row["status"]
       assert_equal "2026-08-02", pending_row["suggested_purchased_on"]
-      assert_equal "", pending_row["financial_year_start"]
+      assert_equal "2026", pending_row["financial_year_start"]
       assert_equal "10.0", pending_row["suggested_total"]
       assert_equal "0.9", pending_row["suggested_gst_aud"]
       assert_equal "", pending_row["payment_account"]
       assert_equal "unmatched evidence", zip.read(pending_row["evidence_path"])
       assert_nil zip.find_entry("evidence/receipts/#{foreign.id}")
+
+      entity_rows = CSV.parse(zip.read("entity_transactions.csv"), headers: true)
+      entity_row = entity_rows.find { |item| item["transaction_id"] == transaction.id }
+      assert_equal "2026", entity_row["financial_year_start"]
+      assert_equal "Personal card", entity_row["payment_account"]
+      assert_equal "Duncan", entity_row["payment_account_owner_entity"]
+      assert_equal "Household", entity_row["account_default_activity_entity"]
+      assert_equal "BallCraft", entity_row["activity_entity"]
+      assert_equal "transaction", entity_row["activity_entity_source"]
+      assert_equal receipt.id, entity_row["receipt_ids"]
+      assert_includes entity_row["evidence_paths"], "evidence/receipts/#{receipt.id}"
+      assert_includes entity_row["evidence_paths"], "evidence/transaction_attachments/#{transaction.attachments.first.id}"
+      assert_equal "synthetic invoice bytes", zip.read("evidence/transaction_attachments/#{transaction.attachments.first.id}")
+      default_row = entity_rows.find { |item| item["transaction_id"] == default_transaction.id }
+      assert_equal "2025", default_row["financial_year_start"]
+      assert_equal "Household", default_row["activity_entity"]
+      assert_equal "account_default", default_row["activity_entity_source"]
+    end
+  end
+
+  test "exports an upload-only receipt in the family's local financial year" do
+    @family.update!(timezone: "Australia/Melbourne")
+    receipt = @family.receipts.new(user: users(:family_admin), name: "Unprocessed receipt",
+      created_at: Time.utc(2026, 6, 30, 15, 30))
+    receipt.file.attach(io: StringIO.new("unprocessed evidence"), filename: "receipt.png", content_type: "image/png")
+    receipt.save!
+
+    Zip::File.open_buffer(@exporter.generate_export) do |zip|
+      row = CSV.parse(zip.read("receipts.csv"), headers: true).find { |item| item["receipt_id"] == receipt.id }
+      assert_equal "2026", row["financial_year_start"]
+      assert_equal "", row["purchased_on"]
+      assert_equal "", row["suggested_purchased_on"]
     end
   end
 

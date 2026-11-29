@@ -9,6 +9,11 @@ class Family::DataExporter
     payment_account payment_account_owner_entity linked_transaction_id recorded_total currency
     suggested_total gst_printed_aud suggested_gst_aud estimated_deductible_use_percent tags notes evidence_path
   ].freeze
+  ENTITY_TRANSACTIONS_CSV_HEADERS = %w[
+    transaction_id entry_id date financial_year_start payment_account payment_account_owner_entity
+    account_default_activity_entity activity_entity activity_entity_source amount currency name category
+    tags notes receipt_ids evidence_paths
+  ].freeze
 
   def initialize(family)
     @family = family
@@ -28,6 +33,9 @@ class Family::DataExporter
       # Add transactions.csv
       zipfile.put_next_entry("transactions.csv")
       zipfile.write generate_transactions_csv
+
+      zipfile.put_next_entry("entity_transactions.csv")
+      zipfile.write generate_entity_transactions_csv
 
       zipfile.put_next_entry("receipts.csv")
       zipfile.write generate_receipts_csv
@@ -154,7 +162,7 @@ class Family::DataExporter
               receipt.name,
               purchased_on&.iso8601,
               receipt.suggested_purchased_on&.iso8601,
-              purchased_on && (purchased_on.month >= 7 ? purchased_on.year : purchased_on.year - 1),
+              receipt.financial_year_start,
               receipt.activity_financial_entity&.name,
               account&.name,
               account&.owner_financial_entity&.name,
@@ -168,6 +176,44 @@ class Family::DataExporter
               receipt.tags.map(&:name).sort.join("; "),
               receipt.notes,
               "evidence/receipts/#{receipt.id}"
+            ]
+          end
+      end
+    end
+
+    def generate_entity_transactions_csv
+      generate_sanitized_csv do |csv|
+        csv << ENTITY_TRANSACTIONS_CSV_HEADERS
+
+        exportable_transactions
+          .includes(:category, :tags, :financial_entity, :receipts, entry: { account: [ :financial_entity, :owner_financial_entity ] })
+          .with_attached_attachments
+          .find_each do |transaction|
+            entry = transaction.entry
+            account = entry.account
+            date = entry.date
+            receipts = transaction.receipts.sort_by(&:id)
+            evidence_paths = receipts.map { |receipt| "evidence/receipts/#{receipt.id}" } +
+              transaction.attachments.sort_by(&:id).map { |attachment| "evidence/transaction_attachments/#{attachment.id}" }
+
+            csv << [
+              transaction.id,
+              entry.id,
+              date&.iso8601,
+              date && (date.month >= 7 ? date.year : date.year - 1),
+              account.name,
+              account.owner_financial_entity&.name,
+              account.financial_entity&.name,
+              transaction.effective_financial_entity&.name,
+              transaction.financial_entity_id? ? "transaction" : account.financial_entity_id? ? "account_default" : "unassigned",
+              entry.amount.to_s,
+              entry.currency,
+              entry.name,
+              transaction.category&.name,
+              transaction.tags.map(&:name).sort.join("; "),
+              entry.notes,
+              receipts.map(&:id).join("; "),
+              evidence_paths.join("; ")
             ]
           end
       end

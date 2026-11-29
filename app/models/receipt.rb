@@ -64,6 +64,15 @@ class Receipt < ApplicationRecord
     matched_transaction ? matched_transaction.financial_entity_id : financial_entity_id
   end
 
+  def financial_year_date
+    purchased_on || suggested_purchased_on || family.local_date(created_at)
+  end
+
+  def financial_year_start
+    date = financial_year_date
+    date.month >= 7 ? date.year : date.year - 1
+  end
+
   def manual_expense_source?
     matched_transaction&.extra&.dig("created_from_receipt_id") == id
   end
