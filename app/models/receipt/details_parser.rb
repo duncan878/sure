@@ -1,5 +1,7 @@
 class Receipt::DetailsParser
   DATE_PATTERN = /\b(\d{1,2})[\/.\-](\d{1,2})[\/.\-](\d{2}|\d{4})\b/
+  ISO_DATE_PATTERN = /\b(20\d{2})[\/.\-](\d{1,2})[\/.\-](\d{1,2})\b/
+  NAMED_DATE_PATTERN = /\b(\d{1,2})\s+([a-z]{3,9})[.,]?\s+(\d{2}|\d{4})\b/i
   AMOUNT_PATTERN = /\$?\s*(\d{1,3}(?:,\d{3})*|\d+)\.(\d{2})\b/
   TOTAL_LABEL = /\b(?:grand\s+total|total\s+(?:paid|due|amount)|amount\s+(?:paid|due)|total)\b/i
   GENERIC_HEADING = /\b(?:tax\s+invoice|receipt|eftpos|subtotal|total|gst|abn|card|visa|mastercard|thank\s+you|date|time)\b/i
@@ -14,18 +16,36 @@ class Receipt::DetailsParser
     lines.first(5).find do |line|
       line.length.between?(3, 80) && line.match?(/[[:alpha:]]/) &&
         !line.match?(GENERIC_HEADING) && !line.match?(DATE_PATTERN) &&
+        !line.match?(ISO_DATE_PATTERN) && !line.match?(NAMED_DATE_PATTERN) &&
         !line.match?(AMOUNT_PATTERN) && !line.match?(/www\.|https?:|@/i)
     end
   end
 
   def self.date_from(lines)
     lines.first(30).each do |line|
+      line.scan(ISO_DATE_PATTERN).each do |year, month, day|
+        date = valid_date(day, month, year)
+        return date if date
+      end
       line.scan(DATE_PATTERN).each do |day, month, year|
-        year = year.to_i + (year.to_i < 70 ? 2000 : 1900) if year.length == 2
-        date = Date.new(year.to_i, month.to_i, day.to_i) rescue nil
-        return date if date && date >= Date.new(2000, 1, 1) && date <= Date.current + 1.year
+        date = valid_date(day, month, year)
+        return date if date
+      end
+      line.scan(NAMED_DATE_PATTERN).each do |day, month_name, year|
+        month = Date::MONTHNAMES.index { |name| name&.casecmp?(month_name) }
+        month ||= Date::ABBR_MONTHNAMES.index { |name| name&.casecmp?(month_name) }
+        date = valid_date(day, month, year) if month
+        return date if date
       end
     end
+    nil
+  end
+
+  def self.valid_date(day, month, year)
+    year = year.to_i + (year.to_i < 70 ? 2000 : 1900) if year.length == 2
+    date = Date.new(year.to_i, month.to_i, day.to_i)
+    date if date >= Date.new(2000, 1, 1) && date <= Date.current + 1.year
+  rescue Date::Error
     nil
   end
 
@@ -51,5 +71,5 @@ class Receipt::DetailsParser
     amount = candidates.last
     amount if amount && (!total || amount <= total)
   end
-  private_class_method :name_from, :date_from, :amount_from, :gst_from
+  private_class_method :name_from, :date_from, :valid_date, :amount_from, :gst_from
 end

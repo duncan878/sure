@@ -32,4 +32,23 @@ class Receipt::DetailsParserTest < ActiveSupport::TestCase
     details = Receipt::DetailsParser.call("SHOP\nGST 10.00%\nTOTAL $13.20 includes GST")
     assert_nil details[:gst]
   end
+
+  test "reads ISO and named Australian purchase dates" do
+    iso = Receipt::DetailsParser.call("SHOP\nDate 2026-11-28\nTOTAL $13.20")
+    named = Receipt::DetailsParser.call("SHOP\nPurchased 28 Nov 2026\nTOTAL $13.20")
+    abbreviated_year = Receipt::DetailsParser.call("SHOP\n28 November 26\nTOTAL $13.20")
+
+    [ iso, named, abbreviated_year ].each do |details|
+      assert_equal Date.new(2026, 11, 28), details[:date]
+      assert_equal "SHOP", details[:name]
+    end
+  end
+
+  test "rejects invalid and implausible printed dates" do
+    invalid = Receipt::DetailsParser.call("SHOP\nDate 31/02/2026\nTOTAL $13.20")
+    distant = Receipt::DetailsParser.call("SHOP\nDate 2035-11-28\nTOTAL $13.20")
+
+    assert_nil invalid[:date]
+    assert_nil distant[:date]
+  end
 end
