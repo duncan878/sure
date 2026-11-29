@@ -139,7 +139,10 @@ class Receipt < ApplicationRecord
       saved = update(attributes)
       if saved
         self.tags = tags if tags
-        transaction.update!(financial_entity: financial_entity) if activity_entity_changed
+        if activity_entity_changed
+          transaction.update!(financial_entity: financial_entity)
+          transaction.lock_attr!(:financial_entity_id)
+        end
       end
       saved
     end
@@ -159,7 +162,10 @@ class Receipt < ApplicationRecord
         raise EntityConflict
       end
 
-      transaction.update!(financial_entity: financial_entity) if financial_entity && !transaction.financial_entity
+      if financial_entity && !transaction.financial_entity
+        transaction.update!(financial_entity: financial_entity)
+        transaction.lock_attr!(:financial_entity_id)
+      end
       new_tags = family.tags.where(id: tag_ids).where.not(id: transaction.tag_ids).to_a
       if new_tags.any?
         transaction.tags << new_tags

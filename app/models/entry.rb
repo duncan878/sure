@@ -1051,6 +1051,7 @@ class Entry < ApplicationRecord
             if lockable_change
               entry.lock_saved_attributes!
               entry.mark_user_modified!
+              entry.transaction.lock_attr!(:financial_entity_id) if bulk_update_params.key?(:financial_entity_id) && entry.transaction?
             end
             if block_given?
               tags_after = update_tags && entry.transaction? ? entry.transaction.tag_ids : tags_before

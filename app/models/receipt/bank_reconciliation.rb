@@ -64,6 +64,7 @@ class Receipt::BankReconciliation
       copied[:category] = source_transaction.category if source_transaction.category && !target_transaction.category
       copied[:merchant] = source_transaction.merchant if source_transaction.merchant && !target_transaction.merchant
       target_transaction.update!(copied) if copied.any?
+      target_transaction.lock_attr!(:financial_entity_id) if copied.key?(:financial_entity)
 
       new_tags = source_transaction.tags.where.not(id: target_transaction.tags.select(:id)).to_a
       target_transaction.tags << new_tags if new_tags.any?

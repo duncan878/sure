@@ -46,6 +46,7 @@ class Receipt::BankReconciliationTest < ActiveSupport::TestCase
     assert_equal BigDecimal("3.85"), @receipt.gst_shown_amount_aud
     assert_equal BigDecimal("75"), @receipt.deductible_use_percentage
     assert_equal @entity, @bank_entry.transaction.reload.financial_entity
+    assert @bank_entry.transaction.locked?(:financial_entity_id)
     assert_equal categories(:food_and_drink), @bank_entry.transaction.category
     assert_includes @bank_entry.transaction.tags, tags(:one)
     assert_includes @bank_entry.transaction.tags, tags(:two)

@@ -530,6 +530,7 @@ class ReceiptsControllerTest < ActionDispatch::IntegrationTest
     assert_redirected_to receipts_path
     assert_equal transaction, receipt.reload.matched_transaction
     assert_equal business, transaction.reload.financial_entity
+    assert transaction.locked?(:financial_entity_id)
     assert_equal personal, account.reload.owner_financial_entity
     assert_equal personal, account.financial_entity
     assert_equal original_bytes, receipt.file.download
@@ -647,6 +648,7 @@ class ReceiptsControllerTest < ActionDispatch::IntegrationTest
     assert_redirected_to receipts_path
     assert_equal business, receipt.reload.financial_entity
     assert_equal business, transaction.reload.financial_entity
+    assert transaction.locked?(:financial_entity_id)
     assert_equal personal, account.reload.owner_financial_entity
     assert_equal "Updated supplies", receipt.name
     assert_equal original_bytes, receipt.file.download

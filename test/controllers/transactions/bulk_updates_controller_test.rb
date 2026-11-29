@@ -62,6 +62,7 @@ class Transactions::BulkUpdatesControllerTest < ActionDispatch::IntegrationTest
 
     assert_equal "1 transactions updated", flash[:notice]
     assert_nil entry.transaction.reload.financial_entity_id
+    assert entry.transaction.locked?(:financial_entity_id)
     assert_equal household, entry.transaction.effective_financial_entity
     assert_equal household, receipt.reload.activity_financial_entity
   end

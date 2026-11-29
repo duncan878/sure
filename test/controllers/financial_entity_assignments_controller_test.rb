@@ -33,8 +33,14 @@ class FinancialEntityAssignmentsControllerTest < ActionDispatch::IntegrationTest
     other_entity = @user.family.financial_entities.create!(name: "Personal", kind: "personal")
     patch transaction_financial_entity_path(transaction), params: { financial_entity_id: other_entity.id }
     assert_equal other_entity, transaction.reload.effective_financial_entity
+    assert transaction.locked?(:financial_entity_id)
     assert_equal @entity, account.reload.financial_entity
     assert_equal owner_entity, account.reload.owner_financial_entity
+
+    patch transaction_financial_entity_path(transaction), params: { financial_entity_id: "" }
+    assert_nil transaction.reload.financial_entity_id
+    assert transaction.locked?(:financial_entity_id)
+    assert_equal @entity, transaction.effective_financial_entity
   end
 
   test "rejects an entity from another family" do

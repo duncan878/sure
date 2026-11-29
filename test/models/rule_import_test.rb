@@ -108,6 +108,23 @@ class RuleImportTest < ActiveSupport::TestCase
     assert_equal @category.id, action.value
   end
 
+  test "imports financial entity rule actions without creating entities" do
+    entity = @family.financial_entities.create!(name: "BallCraft", kind: "business")
+    csv = CSV.generate do |rows|
+      rows << %w[name resource_type active effective_date conditions actions]
+      rows << [ "BallCraft expenses", "transaction", "true", "", "[]",
+        [ { action_type: "set_transaction_financial_entity", value: "BallCraft" } ].to_json ]
+    end
+    import = @family.imports.create!(type: "RuleImport", raw_file_str: csv, col_sep: ",")
+    import.generate_rows_from_csv
+
+    assert_no_difference -> { @family.financial_entities.count } do
+      import.send(:import!)
+    end
+
+    assert_equal entity.id, Rule.find_by!(family: @family, name: "BallCraft expenses").actions.sole.value
+  end
+
   test "imports compound conditions with sub-conditions" do
     csv = <<~CSV
       name,resource_type,active,effective_date,conditions,actions

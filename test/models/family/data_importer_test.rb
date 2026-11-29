@@ -2889,6 +2889,31 @@ class Family::DataImporterTest < ActiveSupport::TestCase
     assert_equal category.id, action.value
   end
 
+  test "imports financial entity rule actions against an existing entity" do
+    entity = @family.financial_entities.create!(name: "BallCraft", kind: "business")
+    ndjson = build_ndjson([
+      {
+        type: "Rule",
+        version: 1,
+        data: {
+          name: "BallCraft expenses",
+          resource_type: "transaction",
+          active: true,
+          conditions: [ { condition_type: "transaction_name", operator: "like", value: "supplier" } ],
+          actions: [ { action_type: "set_transaction_financial_entity", value: "BallCraft",
+            value_ref: { type: "FinancialEntity", id: SecureRandom.uuid, name: "BallCraft" } } ]
+        }
+      }
+    ])
+
+    assert_no_difference -> { @family.financial_entities.count } do
+      Family::DataImporter.new(@family, ndjson).import!
+    end
+
+    action = @family.rules.find_by!(name: "BallCraft expenses").actions.sole
+    assert_equal entity.id, action.value
+  end
+
   test "rejects a rule with an unknown resource type or action type" do
     [
       [ "account", "exclude_transaction" ],

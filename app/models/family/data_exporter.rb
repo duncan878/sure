@@ -981,6 +981,10 @@ class Family::DataExporter
         return rule_operand(action.value, type: "Category", relation: :categories, fallback_to_name: true)
       end
 
+      if action.action_type == "set_transaction_financial_entity"
+        return rule_operand(action.value, type: "FinancialEntity", relation: :financial_entities, fallback_to_name: true)
+      end
+
       # Map merchant UUIDs to names for portability
       if action.action_type == "set_transaction_merchant"
         return rule_operand(action.value, type: "Merchant", relation: :available_merchants, fallback_to_name: true)

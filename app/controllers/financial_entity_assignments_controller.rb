@@ -14,7 +14,11 @@ class FinancialEntityAssignmentsController < ApplicationController
   def transaction
     transaction = Current.annotatable_entries.where(entryable_type: "Transaction")
       .find_by!(entryable_id: params[:id]).transaction
-    transaction.update!(financial_entity: selected_entity)
+    entity = selected_entity
+    transaction.with_lock do
+      transaction.update!(financial_entity: entity)
+      transaction.lock_attr!(:financial_entity_id)
+    end
     redirect_back_or_to transactions_path, notice: t("sure_family.entities.assignment_saved"), status: :see_other
   end
 

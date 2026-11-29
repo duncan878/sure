@@ -1762,6 +1762,10 @@ class Family::DataImporter
         return find_or_create_rule_category(value).id
       end
 
+      if action_type == "set_transaction_financial_entity"
+        return @family.financial_entities.find_by(name: value)&.id || value
+      end
+
       # Map merchant names to IDs
       if action_type == "set_transaction_merchant"
         return resolve_rule_merchant_id(action_data, value)

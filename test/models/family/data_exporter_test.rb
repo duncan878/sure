@@ -768,6 +768,16 @@ class Family::DataExporterTest < ActiveSupport::TestCase
     assert_equal({ type: "Category", id: @category.id, name: "Test Category" }, operand[:value_ref])
   end
 
+  test "exports financial entity rule actions by name with a reference" do
+    entity = @family.financial_entities.create!(name: "BallCraft", kind: "business")
+    @rule.actions.create!(action_type: "set_transaction_financial_entity", value: entity.id)
+
+    operand = @exporter.send(:resolve_action_operand, @rule.actions.last)
+
+    assert_equal "BallCraft", operand[:value]
+    assert_equal({ type: "FinancialEntity", id: entity.id, name: "BallCraft" }, operand[:value_ref])
+  end
+
   test "rule operand lookup skips name fallback for stale UUID values" do
     stale_uuid = SecureRandom.uuid
     @exporter.expects(:operand_records_by_name).never
