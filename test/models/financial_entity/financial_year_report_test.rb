@@ -50,6 +50,30 @@ class FinancialEntity::FinancialYearReportTest < ActiveSupport::TestCase
     end
   end
 
+  test "counts only visible unmatched receipts for this entity and financial year" do
+    create_receipt = ->(user:, entity:, date:, transaction: nil) do
+      receipt = @family.receipts.new(
+        user:, financial_entity: entity, purchased_on: date,
+        matched_transaction: transaction, name: "Receipt evidence"
+      )
+      receipt.file.attach(io: StringIO.new("receipt bytes"), filename: "receipt.png", content_type: "image/png")
+      receipt.save!
+    end
+    year_date = Date.new(@year, 8, 2)
+    create_receipt.call(user: @user, entity: @entity, date: year_date)
+    create_receipt.call(user: nil, entity: @entity, date: year_date)
+    create_receipt.call(user: users(:family_member), entity: @entity, date: year_date)
+    create_receipt.call(user: @user, entity: @other_entity, date: year_date)
+    create_receipt.call(user: @user, entity: @entity, date: Date.new(@year - 1, 6, 30))
+    create_receipt.call(user: @user, entity: @entity, date: year_date, transaction: @transaction)
+
+    assert_equal 2, report(@entity).unmatched_receipt_count
+    assert_equal 1, FinancialEntity::FinancialYearReport.new(
+      entity: @entity, user: users(:family_member), start_year: @year
+    ).unmatched_receipt_count
+    assert_equal 0, report(@other_entity, @year - 1).unmatched_receipt_count
+  end
+
   private
 
     def report(entity, year = @year)

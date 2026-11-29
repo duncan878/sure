@@ -34,5 +34,13 @@
     </div>
   </section>
 
+  <% if !Current.user.guest? && report.unmatched_receipt_count.positive? %>
+    <p class="text-sm text-secondary">
+      <%= link_to t("sure_family.entities.unmatched_receipts", count: report.unmatched_receipt_count),
+        receipts_path(entity_id: entity.id, financial_year: report.start_year), class: "text-primary underline" %>
+      <%= t("sure_family.entities.unmatched_receipts_note") %>
+    </p>
+  <% end %>
+
   <p><%= link_to t("sure_family.entities.view_transactions"), transactions_path(q: { financial_entity_id: entity.id, start_date: report.start_date, end_date: report.end_date }), class: "text-primary underline" %></p>
 </div>

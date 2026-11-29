@@ -27,6 +27,9 @@ class Receipt < ApplicationRecord
   validate :tags_belong_to_family
 
   scope :unmatched, -> { where(transaction_id: nil) }
+  scope :visible_to, ->(user) {
+    where(family_id: user.family_id, user_id: user.admin? ? [ user.id, nil ] : user.id)
+  }
   scope :for_activity_financial_entity, ->(entity_id) {
     joins("LEFT JOIN transactions receipt_transactions ON receipt_transactions.id = receipts.transaction_id")
       .joins("LEFT JOIN entries receipt_entries ON receipt_entries.entryable_type = 'Transaction' AND receipt_entries.entryable_id = receipt_transactions.id")

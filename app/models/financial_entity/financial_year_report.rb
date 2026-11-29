@@ -20,6 +20,13 @@ class FinancialEntity::FinancialYearReport
   def net_money = income_money - expense_money
   def transaction_count = rows.sum(&:transactions_count)
 
+  def unmatched_receipt_count
+    return 0 if user.guest?
+
+    @unmatched_receipt_count ||= Receipt.visible_to(user).unmatched
+      .for_activity_financial_entity(entity.id).for_financial_year(start_year).count
+  end
+
   def expense_categories = category_rows("expense")
   def income_categories = category_rows("income")
 

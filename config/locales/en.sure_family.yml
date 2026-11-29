@@ -10,6 +10,8 @@ en:
       expenses: "Expenses"
       net_cashflow: "Net cashflow"
       transaction_count: "Transactions"
+      unmatched_receipts: "Unmatched receipts awaiting processing: %{count}"
+      unmatched_receipts_note: "These are evidence only and are excluded from the cashflow totals above."
       view_transactions: "View transactions"
       monthly_cashflow: "Monthly cashflow"
       month: "Month"

@@ -8,6 +8,11 @@ class FinancialEntitiesControllerTest < ActionDispatch::IntegrationTest
 
   test "shows a financial year overview and entity-filtered transactions link" do
     accounts(:depository).update!(financial_entity: @entity)
+    receipt = @user.family.receipts.new(
+      user: @user, financial_entity: @entity, name: "Business evidence", purchased_on: Date.new(2026, 7, 12)
+    )
+    receipt.file.attach(io: StringIO.new("receipt bytes"), filename: "receipt.png", content_type: "image/png")
+    receipt.save!
 
     get financial_entity_path(@entity, financial_year: 2026)
 
@@ -15,6 +20,8 @@ class FinancialEntitiesControllerTest < ActionDispatch::IntegrationTest
     assert_select "h1", text: "Business"
     assert_select "a[href='#{transactions_path(q: { financial_entity_id: @entity.id, start_date: Date.new(2026, 7, 1), end_date: Date.new(2027, 6, 30) })}']"
     assert_select "p", text: /Cashflow from reportable transactions/
+    assert_select "a[href='#{receipts_path(entity_id: @entity.id, financial_year: 2026)}']", text: /Unmatched receipts awaiting processing: 1/
+    assert_select "p", text: /excluded from the cashflow totals/
   end
 
   test "does not show another family's entity" do

@@ -107,8 +107,7 @@ class ReceiptsController < ApplicationController
   private
 
     def owned_receipts
-      receipts = Current.family.receipts.where(user: Current.user)
-      Current.user.admin? ? receipts.or(Current.family.receipts.where(user_id: nil)) : receipts
+      Current.family.receipts.visible_to(Current.user)
     end
 
     def searched_receipts
