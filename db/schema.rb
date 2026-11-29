@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_11_30_020000) do
+ActiveRecord::Schema[8.1].define(version: 2026_11_30_030000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pgcrypto"
@@ -128,6 +128,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_30_020000) do
     t.index ["family_id", "id"], name: "index_accounts_on_family_id_and_id"
     t.index ["family_id", "status", "accountable_type"], name: "index_accounts_on_family_id_status_accountable_type"
     t.index ["financial_entity_id"], name: "index_accounts_on_financial_entity_id"
+    t.index ["id", "family_id"], name: "idx_accounts_id_family_for_property_ownership", unique: true
     t.index ["import_id"], name: "index_accounts_on_import_id"
     t.index ["owner_financial_entity_id"], name: "index_accounts_on_owner_financial_entity_id"
     t.index ["owner_id"], name: "index_accounts_on_owner_id"
@@ -2024,6 +2025,22 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_30_020000) do
     t.check_constraint "avm_provider IS NULL OR (avm_provider::text = ANY (ARRAY['rentcast'::character varying::text, 'realie'::character varying::text, 'chimnie'::character varying::text, 'terrascoutx'::character varying::text]))", name: "properties_avm_provider_check"
   end
 
+  create_table "property_ownership_periods", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
+    t.uuid "family_id", null: false
+    t.uuid "property_account_id", null: false
+    t.uuid "financial_entity_id", null: false
+    t.integer "share_bps", null: false
+    t.date "start_on", null: false
+    t.date "end_on"
+    t.string "source_ref", limit: 500
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["family_id", "property_account_id", "start_on"], name: "idx_property_ownership_family_property_start"
+    t.index ["property_account_id", "financial_entity_id", "start_on"], name: "idx_property_ownership_owner_start", unique: true
+    t.check_constraint "end_on IS NULL OR end_on >= start_on", name: "chk_property_ownership_dates"
+    t.check_constraint "share_bps >= 1 AND share_bps <= 10000", name: "chk_property_ownership_share"
+  end
+
   create_table "provider_request_counts", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
     t.integer "count", default: 0, null: false
     t.datetime "created_at", null: false
@@ -3360,6 +3377,9 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_30_020000) do
   add_foreign_key "plaid_items", "families"
   add_foreign_key "plaid_items", "users", column: "owner_id", on_delete: :nullify
   add_foreign_key "properties", "tags", column: "cost_tag_id", on_delete: :nullify
+  add_foreign_key "property_ownership_periods", "accounts", column: ["property_account_id", "family_id"], primary_key: ["id", "family_id"]
+  add_foreign_key "property_ownership_periods", "families"
+  add_foreign_key "property_ownership_periods", "financial_entities", column: ["financial_entity_id", "family_id"], primary_key: ["id", "family_id"]
   add_foreign_key "push_deliveries", "insights"
   add_foreign_key "push_subscriptions", "users"
   add_foreign_key "questrade_accounts", "questrade_items"

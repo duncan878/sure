@@ -7,6 +7,16 @@ class FinancialEntitiesController < ApplicationController
     @entities = Current.family.financial_entities.order(:name)
     @entity_tags = FinancialEntity::TagBackfill.entity_tags(Current.family).alphabetically
     @accounts = Current.user.accessible_accounts.order(:name)
+    @property_accounts = @accounts.select { |account| account.accountable_type == "Property" }
+    @legal_owner_entities = @entities.select { |entity| FinancialEntity::LEGAL_OWNER_KINDS.include?(entity.kind) }
+    periods_by_property = Current.family.property_ownership_periods
+      .where(property_account_id: @property_accounts.map(&:id)).includes(:financial_entity)
+      .order(start_on: :desc).group_by(&:property_account_id)
+    @property_ownership_rows = @property_accounts.map do |account|
+      periods = periods_by_property.fetch(account.id, [])
+      { account:, periods:, current_share_bps: PropertyOwnershipPeriod.total_share_bps_on(periods, Date.current),
+        editable: AccountPolicy.new(Current.user, account).permits?(:write) }
+    end
     render layout: "settings"
   end
 

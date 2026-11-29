@@ -485,6 +485,7 @@ Rails.application.routes.draw do
 
   post "financial_entities/assign_from_tag", to: "financial_entity_assignments#from_tag", as: :assign_financial_entities_from_tag
   resources :financial_entities, only: %i[index show create update]
+  resources :property_ownership_periods, only: %i[create update destroy]
   patch "accounts/:id/financial_entity", to: "financial_entity_assignments#account", as: :account_financial_entity
   patch "transactions/:id/financial_entity", to: "financial_entity_assignments#transaction", as: :transaction_financial_entity
   resources :receipts, only: %i[index create update] do

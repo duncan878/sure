@@ -64,6 +64,28 @@ en:
         one: "%{count} unmatched receipt"
         other: "%{count} unmatched receipts"
       tag_backfill_more: More matching records remain. Run this again to continue.
+    property_ownership:
+      title: Property ownership shares
+      help: Record each legal owner's share and the dates it applies. This does not calculate tax deductions, rental use, or GST claims.
+      no_properties: No Property account is available.
+      add_property: Add a property in Sure.
+      owner: Legal owner
+      share: Ownership share (%)
+      start_on: From date
+      end_on: Until date (inclusive, optional)
+      source_ref: Evidence or source note (optional)
+      current_total: "Recorded ownership today: %{percentage}%"
+      incomplete: The recorded shares are below 100%. Add any missing owners before using this for a full allocation.
+      no_periods: No ownership shares recorded yet.
+      no_owners: Add a Personal, Trust or SMSF financial entity to record an owner.
+      period_summary: "%{owner}: %{percentage}% from %{start} until %{finish}"
+      ongoing: ongoing
+      add: Add ownership share
+      save: Save ownership share
+      remove: Remove ownership share
+      confirm_remove: Remove this ownership record?
+      saved: Property ownership saved.
+      removed: Property ownership record removed.
     receipts:
       title: Receipt inbox
       description: Photograph or upload a receipt now. Confirmed details can match a transaction automatically; others stay in the inbox.

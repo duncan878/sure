@@ -107,7 +107,7 @@ class Family::EvidenceArchive
     end
 
     manifest = {
-      version: 8,
+      version: 9,
       source_family_id: @family.id,
       financial_entities: @family.financial_entities.order(:id).map { |entity| entity.as_json(only: %w[id name kind]) },
       tags: @family.tags.order(:id).map { |tag| tag.as_json(only: %w[id name color]) },
@@ -116,6 +116,9 @@ class Family::EvidenceArchive
       end,
       account_owner_assignments: @family.accounts.where.not(owner_financial_entity_id: nil).order(:id).pluck(:id, :owner_financial_entity_id).map do |account_id, entity_id|
         { account_id: account_id, financial_entity_id: entity_id }
+      end,
+      property_ownership_periods: @family.property_ownership_periods.order(:id).map do |period|
+        period.as_json(only: %w[id property_account_id financial_entity_id share_bps start_on end_on source_ref created_at updated_at])
       end,
       transaction_assignments: @family.transactions.where.not(financial_entity_id: nil).order(:id).pluck(:id, :financial_entity_id).map do |transaction_id, entity_id|
         { transaction_id: transaction_id, financial_entity_id: entity_id }
@@ -162,6 +165,8 @@ class Family::EvidenceArchive
       receipt_uploaders_reassigned: 0
     }
     summary.merge!(receipt_properties_unresolved: 0, receipts_with_unresolved_properties: [])
+    summary.merge!(ownership_periods_created: 0, ownership_periods_existing: 0,
+                   ownership_periods_unresolved: 0, unresolved_ownership_period_ids: [])
     summary.merge!(transaction_attachments_created: 0, transaction_attachments_existing: 0,
                    transaction_attachments_unresolved: 0, unresolved_attachment_ids: [])
     summary.merge!(account_owner_assignments_applied: 0, account_owner_assignments_unresolved: 0,
@@ -176,6 +181,7 @@ class Family::EvidenceArchive
       tag_map = import_tags(manifest.fetch("tags", []), summary)
       import_assignments(manifest.fetch("account_assignments"), :accounts, :account_id, entity_map, summary)
       import_owner_assignments(manifest.fetch("account_owner_assignments", []), entity_map, summary)
+      import_property_ownership_periods(manifest.fetch("property_ownership_periods", []), entity_map, summary)
       import_assignments(manifest.fetch("transaction_assignments"), :transactions, :transaction_id, entity_map, summary)
       import_receipts(zipfile, manifest.fetch("receipts"), entity_map, tag_map, manifest.fetch("version"), user, summary)
       import_transaction_attachments(zipfile, manifest.fetch("transaction_attachments", []), summary)
@@ -215,7 +221,7 @@ class Family::EvidenceArchive
     end
 
     def validate_manifest!(manifest)
-      raise Error, "Unsupported evidence archive" unless manifest.is_a?(Hash) && (1..8).cover?(manifest["version"])
+      raise Error, "Unsupported evidence archive" unless manifest.is_a?(Hash) && (1..9).cover?(manifest["version"])
       validate_uuid!(manifest["source_family_id"])
 
       %w[financial_entities account_assignments transaction_assignments receipts].each do |key|
@@ -232,6 +238,9 @@ class Family::EvidenceArchive
       end
       if manifest["version"] >= 6 && !manifest["tags"].is_a?(Array)
         raise Error, "Evidence manifest is missing tags"
+      end
+      if manifest["version"] >= 9 && !manifest["property_ownership_periods"].is_a?(Array)
+        raise Error, "Evidence manifest is missing property ownership periods"
       end
 
       entity_ids = manifest.fetch("financial_entities").map do |entity|
@@ -264,6 +273,24 @@ class Family::EvidenceArchive
           raise Error, "Unknown financial entity in assignment" unless entity_ids.include?(assignment["financial_entity_id"])
         end
       end
+
+      ownership_period_ids = manifest.fetch("property_ownership_periods", []).map do |period|
+        validate_uuid!(period["id"])
+        validate_uuid!(period["property_account_id"])
+        unless entity_ids.include?(period["financial_entity_id"]) &&
+               period["share_bps"].is_a?(Integer) && period["share_bps"].between?(1, 10_000) &&
+               (period["source_ref"].nil? || (period["source_ref"].is_a?(String) &&
+                 period["source_ref"].length <= 500 && DatabaseTextValidator.acceptable?(period["source_ref"])))
+          raise Error, "Invalid property ownership period"
+        end
+        start_on = Date.iso8601(period.fetch("start_on"))
+        end_on = Date.iso8601(period["end_on"]) if period["end_on"].present?
+        raise Error, "Invalid property ownership dates" if end_on && end_on < start_on
+        Time.iso8601(period.fetch("created_at"))
+        Time.iso8601(period.fetch("updated_at"))
+        period["id"]
+      end
+      raise Error, "Duplicate property ownership period" unless ownership_period_ids.uniq.size == ownership_period_ids.size
 
       receipt_ids = manifest.fetch("receipts").map do |receipt|
         validate_uuid!(receipt["id"])
@@ -613,6 +640,41 @@ class Family::EvidenceArchive
         receipt.save!
         summary[:receipts_created] += 1
       end
+    end
+
+    def import_property_ownership_periods(periods, entity_map, summary)
+      periods.each do |data|
+        property = target_record(:accounts, "Account", data.fetch("property_account_id"))
+        unless property
+          summary[:ownership_periods_unresolved] += 1
+          summary[:unresolved_ownership_period_ids] << data.fetch("id")
+          next
+        end
+        raise Error, "Ownership account is not a property" unless property.accountable_type == "Property"
+
+        entity = entity_map.fetch(data.fetch("financial_entity_id"))
+        existing = PropertyOwnershipPeriod.find_by(id: data.fetch("id"))
+        if existing
+          unless existing.family_id == @family.id && existing.property_account_id == property.id &&
+                 existing.financial_entity_id == entity.id && existing.share_bps == data.fetch("share_bps") &&
+                 existing.start_on.iso8601 == data.fetch("start_on") &&
+                 existing.end_on&.iso8601 == data["end_on"] && existing.source_ref == data["source_ref"]
+            raise Error, "Property ownership identifier conflicts with target"
+          end
+          summary[:ownership_periods_existing] += 1
+          next
+        end
+
+        period = @family.property_ownership_periods.new(
+          id: data.fetch("id"), property_account: property, financial_entity: entity,
+          share_bps: data.fetch("share_bps"), start_on: data.fetch("start_on"), end_on: data["end_on"],
+          source_ref: data["source_ref"], created_at: data.fetch("created_at"), updated_at: data.fetch("updated_at")
+        )
+        period.save_with_account_lock!
+        summary[:ownership_periods_created] += 1
+      end
+    rescue ActiveRecord::RecordInvalid
+      raise Error, "Invalid property ownership data"
     end
 
     def import_transaction_attachments(zipfile, attachments, summary)

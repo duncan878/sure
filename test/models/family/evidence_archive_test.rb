@@ -25,7 +25,7 @@ class Family::EvidenceArchiveTest < ActiveSupport::TestCase
 
     Zip::File.open_buffer(export) do |zipfile|
       manifest = JSON.parse(zipfile.read(Family::EvidenceArchive::MANIFEST_PATH))
-      assert_equal 8, manifest.fetch("version")
+      assert_equal 9, manifest.fetch("version")
       assert_equal @source.id, manifest.fetch("source_family_id")
       assert_equal [ receipt.id ], manifest.fetch("receipts").map { |row| row.fetch("id") }
       assert_equal "42.35", manifest.fetch("receipts").first.fetch("recorded_amount")
@@ -98,6 +98,43 @@ class Family::EvidenceArchiveTest < ActiveSupport::TestCase
       restored = @target.receipts.find(receipt.id)
       assert_equal target_property, restored.property_account
       assert_equal "house evidence bytes", restored.file.download
+    end
+  end
+
+  test "ownership history survives an archive round trip after its property is mapped" do
+    source_property = accounts(:property)
+    owner = @source.financial_entities.create!(name: "Duncan owner", kind: "personal")
+    period = @source.property_ownership_periods.create!(
+      property_account: source_property, financial_entity: owner, share_bps: 5000,
+      start_on: Date.new(2020, 1, 1), source_ref: "Synthetic title reference")
+    export = Family::DataExporter.new(@source).generate_export
+    period.destroy!
+
+    Zip::File.open_buffer(export) do |zipfile|
+      manifest = JSON.parse(zipfile.read(Family::EvidenceArchive::MANIFEST_PATH))
+      assert_equal period.id, manifest.fetch("property_ownership_periods").first.fetch("id")
+
+      unresolved = Family::EvidenceArchive.new(@target).import_from(zipfile, user: @target_user)
+      assert_equal 1, unresolved[:ownership_periods_unresolved]
+      assert_equal [ period.id ], unresolved[:unresolved_ownership_period_ids]
+
+      target_property = @target.accounts.create!(
+        name: "Restored house", accountable: Property.new, balance: 0, currency: "AUD")
+      session = @target.import_sessions.create!(import_type: "SureImport", status: :complete)
+      session.source_mappings.create!(
+        family: @target, source_type: "Account", source_id: source_property.id, target: target_property)
+
+      restored = Family::EvidenceArchive.new(@target).import_from(zipfile, user: @target_user, import_session: session)
+      assert_equal 1, restored[:ownership_periods_created]
+      imported = @target.property_ownership_periods.find(period.id)
+      assert_equal target_property, imported.property_account
+      assert_equal "Duncan owner", imported.financial_entity.name
+      assert_equal 5000, imported.share_bps
+      assert_equal Date.new(2020, 1, 1), imported.start_on
+      assert_equal "Synthetic title reference", imported.source_ref
+
+      again = Family::EvidenceArchive.new(@target).import_from(zipfile, user: @target_user, import_session: session)
+      assert_equal 1, again[:ownership_periods_existing]
     end
   end
 
@@ -251,7 +288,7 @@ class Family::EvidenceArchiveTest < ActiveSupport::TestCase
 
     Zip::File.open_buffer(Family::DataExporter.new(@source).generate_export) do |zipfile|
       manifest = JSON.parse(zipfile.read(Family::EvidenceArchive::MANIFEST_PATH))
-      assert_equal 8, manifest.fetch("version")
+      assert_equal 9, manifest.fetch("version")
       assert_equal "original invoice bytes", zipfile.read("evidence/transaction_attachments/#{source_attachment_id}")
 
       result = Family::EvidenceArchive.new(@target).import_from(zipfile, user: @target_user, import_session: session)
