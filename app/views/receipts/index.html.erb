@@ -5,15 +5,39 @@
 
   <section class="bg-container rounded-xl shadow-border-xs p-4 space-y-3">
     <h2 class="text-primary font-medium"><%= t("sure_family.receipts.capture") %></h2>
-    <%= form_with url: receipts_path, scope: :receipt, class: "space-y-3" do |form| %>
+    <%= form_with url: receipts_path, scope: :receipt, class: "space-y-3", data: {
+      controller: "receipt-camera",
+      receipt_camera_opening_value: t("sure_family.receipts.camera_opening"),
+      receipt_camera_photo_ready_value: t("sure_family.receipts.camera_photo_ready"),
+      receipt_camera_file_ready_value: t("sure_family.receipts.camera_file_ready"),
+      receipt_camera_unavailable_value: t("sure_family.receipts.camera_unavailable"),
+      receipt_camera_not_ready_value: t("sure_family.receipts.camera_not_ready")
+    } do |form| %>
       <div class="space-y-3">
-        <div>
-          <%= form.label :camera_file, t("sure_family.receipts.take_photo"), class: "block text-sm text-secondary" %>
-          <%= form.file_field :camera_file, accept: "image/*", capture: "environment", class: "w-full text-primary" %>
+        <%= render DS::Button.new(text: t("sure_family.receipts.take_photo_in_app"), type: :button,
+          data: { action: "receipt-camera#start" }) %>
+        <div data-receipt-camera-target="panel" hidden class="space-y-2">
+          <video data-receipt-camera-target="video" autoplay playsinline muted class="w-full max-h-96 rounded-lg bg-container-inset object-contain"></video>
+          <div class="flex flex-wrap gap-2">
+            <%= render DS::Button.new(text: t("sure_family.receipts.use_camera_photo"), type: :button,
+              data: { action: "receipt-camera#capture" }) %>
+            <%= render DS::Button.new(text: t("sure_family.receipts.cancel_camera"), type: :button, variant: :secondary,
+              data: { action: "receipt-camera#cancel" }) %>
+          </div>
         </div>
+        <p data-receipt-camera-target="status" role="status" aria-live="polite" class="text-sm text-secondary"></p>
+        <details>
+          <summary class="cursor-pointer text-sm text-primary"><%= t("sure_family.receipts.camera_app_fallback") %></summary>
+          <div class="pt-2">
+            <%= form.label :camera_file, t("sure_family.receipts.take_photo"), class: "block text-sm text-secondary" %>
+            <%= form.file_field :camera_file, accept: "image/*", capture: "environment", class: "w-full text-primary",
+              data: { receipt_camera_target: "cameraFile", action: "change->receipt-camera#nativeSelected" } %>
+          </div>
+        </details>
         <div>
           <%= form.label :file, t("sure_family.receipts.file"), class: "block text-sm text-secondary" %>
-          <%= form.file_field :file, accept: "image/jpeg,image/png,image/gif,image/webp,application/pdf", class: "w-full text-primary" %>
+          <%= form.file_field :file, accept: "image/jpeg,image/png,image/gif,image/webp,application/pdf", class: "w-full text-primary",
+            data: { receipt_camera_target: "existingFile", action: "change->receipt-camera#existingSelected" } %>
         </div>
         <p class="text-sm text-secondary"><%= t("sure_family.receipts.choose_one_file") %></p>
       </div>

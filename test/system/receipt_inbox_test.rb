@@ -12,8 +12,10 @@ class ReceiptInboxTest < ApplicationSystemTestCase
     page.current_window.resize_to(390, 844)
 
     visit receipts_path
-    assert_selector "input[name='receipt[camera_file]'][accept='image/*'][capture='environment']"
+    assert_selector "input[name='receipt[camera_file]'][accept='image/*'][capture='environment']", visible: :all
+    find("summary", text: "Use phone camera app instead").click
     attach_file "Take photo", Rails.root.join("test/fixtures/files/profile_image.png")
+    assert_text "Photo ready. Tap Save receipt below."
     find("summary", text: "Add details (optional)").click
     assert_includes page.evaluate_script("Array.from(document.querySelector('#new_receipt_category_id').options).map(option => option.text)"), "Test"
     page.execute_script("document.querySelector('#new_receipt_category_id').scrollIntoView({ block: 'center' })")
@@ -42,6 +44,46 @@ class ReceiptInboxTest < ApplicationSystemTestCase
     assert_equal entry.transaction, receipt.reload.matched_transaction
     assert_equal categories(:one), entry.transaction.reload.category
     assert receipt.file.attached?
+  end
+
+  test "captures a smaller photo inside the page without opening the phone camera app" do
+    page.current_window.resize_to(390, 844)
+    visit receipts_path
+    page.execute_script(<<~JS)
+      const source = document.createElement("canvas");
+      source.width = 640;
+      source.height = 960;
+      const context = source.getContext("2d");
+      context.fillStyle = "white";
+      context.fillRect(0, 0, 640, 960);
+      context.fillStyle = "black";
+      context.font = "48px sans-serif";
+      context.fillText("TEST RECEIPT", 30, 100);
+      window.testReceiptCamera = source;
+      Object.defineProperty(navigator, "mediaDevices", {
+        configurable: true,
+        value: { getUserMedia: async () => source.captureStream(1) }
+      });
+      Object.defineProperty(HTMLVideoElement.prototype, "videoWidth", { configurable: true, get: () => 640 });
+      Object.defineProperty(HTMLVideoElement.prototype, "videoHeight", { configurable: true, get: () => 960 });
+      HTMLVideoElement.prototype.play = () => Promise.resolve();
+      CanvasRenderingContext2D.prototype.drawImage = function() {
+        this.fillStyle = "white";
+        this.fillRect(0, 0, this.canvas.width, this.canvas.height);
+      };
+    JS
+
+    click_button "Take photo in Sure"
+    assert_selector "[data-receipt-camera-target='panel']:not([hidden])"
+    click_button "Use this photo"
+    assert_text "Photo ready. Tap Save receipt below."
+    assert_equal "image/jpeg", page.evaluate_script("document.querySelector(\"input[name='receipt[camera_file]']\").files[0].type")
+
+    click_button "Save receipt"
+    assert_selector "h2", text: "Unmatched receipts (1)"
+    receipt = Receipt.order(:created_at).last
+    assert receipt.file.attached?
+    assert_operator receipt.file.blob.byte_size, :<, 1.megabyte
   end
 
   test "shows local OCR suggestions without refreshing the receipt inbox" do
