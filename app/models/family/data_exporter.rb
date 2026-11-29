@@ -4,6 +4,11 @@ require "csv"
 class Family::DataExporter
   EXPORT_VERSION = 2
   TRANSACTIONS_CSV_HEADERS = [ "date", "account_name", "amount", "name", "category", "tags", "notes", "currency" ].freeze
+  RECEIPTS_CSV_HEADERS = %w[
+    receipt_id status name purchased_on suggested_purchased_on financial_year_start activity_entity
+    payment_account payment_account_owner_entity linked_transaction_id recorded_total currency
+    suggested_total gst_printed_aud suggested_gst_aud estimated_deductible_use_percent tags notes evidence_path
+  ].freeze
 
   def initialize(family)
     @family = family
@@ -23,6 +28,9 @@ class Family::DataExporter
       # Add transactions.csv
       zipfile.put_next_entry("transactions.csv")
       zipfile.write generate_transactions_csv
+
+      zipfile.put_next_entry("receipts.csv")
+      zipfile.write generate_receipts_csv
 
       # Add trades.csv
       zipfile.put_next_entry("trades.csv")
@@ -125,6 +133,41 @@ class Family::DataExporter
               transaction.tags.map { |tag| escape_legacy_tag_name(tag.name) }.join(","),
               transaction.entry.notes,
               transaction.entry.currency
+            ]
+          end
+      end
+    end
+
+    def generate_receipts_csv
+      generate_sanitized_csv do |csv|
+        csv << RECEIPTS_CSV_HEADERS
+
+        @family.receipts.includes(:tags, :financial_entity,
+          matched_transaction: [ :financial_entity, { entry: { account: [ :financial_entity, :owner_financial_entity ] } } ])
+          .find_each do |receipt|
+            transaction = receipt.matched_transaction
+            account = transaction&.entry&.account
+            purchased_on = receipt.purchased_on
+            csv << [
+              receipt.id,
+              transaction ? "matched" : "unmatched",
+              receipt.name,
+              purchased_on&.iso8601,
+              receipt.suggested_purchased_on&.iso8601,
+              purchased_on && (purchased_on.month >= 7 ? purchased_on.year : purchased_on.year - 1),
+              receipt.activity_financial_entity&.name,
+              account&.name,
+              account&.owner_financial_entity&.name,
+              transaction&.id,
+              receipt.recorded_amount&.to_s("F"),
+              receipt.amount_currency,
+              receipt.suggested_amount&.to_s("F"),
+              receipt.gst_shown_amount_aud&.to_s("F"),
+              receipt.suggested_gst_amount_aud&.to_s("F"),
+              receipt.deductible_use_percentage&.to_s("F"),
+              receipt.tags.map(&:name).sort.join("; "),
+              receipt.notes,
+              "evidence/receipts/#{receipt.id}"
             ]
           end
       end
