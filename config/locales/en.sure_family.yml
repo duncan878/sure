@@ -53,7 +53,7 @@ en:
       assignment_saved: Financial entity assignment saved.
     receipts:
       title: Receipt inbox
-      description: Photograph or upload a receipt now. You can match it to a transaction later.
+      description: Photograph or upload a receipt now. Confirmed details can match a transaction automatically; others stay in the inbox.
       capture: Capture receipt
       file: Photo or PDF
       name: Description
@@ -120,6 +120,7 @@ en:
       search_hint: Search description, account, or YYYY-MM-DD date
       search: Search
       no_matching_transactions: No matching transactions found. Your receipt stays in the inbox.
+      auto_matched: Receipt saved and matched automatically. Check the linked transaction.
       extraction_pending: Reading receipt locally…
       suggested_name: "Suggested name: %{name}. Check it against the receipt."
       suggested_date: "Suggested purchase date: %{date}. Check it against the receipt."

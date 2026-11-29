@@ -145,9 +145,11 @@ class Receipt < ApplicationRecord
     end
   end
 
-  def match_to_transaction!(transaction, user:)
+  def match_to_transaction!(transaction, user:, only_if_unclaimed: false)
     with_lock do
       transaction.lock!
+      next false if only_if_unclaimed && transaction.receipts.where.not(id: id).exists?
+
       account = transaction.entry&.account
       unless user.family_id == family_id && account&.family_id == family_id &&
           AccountPolicy.new(user, account).permits?(:annotate)

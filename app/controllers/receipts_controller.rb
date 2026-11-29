@@ -48,8 +48,9 @@ class ReceiptsController < ApplicationController
     receipt.tags = selected_tags if receipt_params.key?(:tag_ids)
     receipt.extraction_status = "pending"
     if receipt.save
+      auto_matched = Receipt::AutoMatcher.call(receipt, entries: Current.annotatable_entries, user: Current.user)
       ExtractReceiptDetailsJob.perform_later(receipt)
-      redirect_to receipts_path, notice: t("sure_family.receipts.saved"), status: :see_other
+      redirect_to receipts_path, notice: t("sure_family.receipts.#{auto_matched ? 'auto_matched' : 'saved'}"), status: :see_other
     else
       redirect_to receipts_path, alert: receipt.errors.full_messages.to_sentence, status: :see_other
     end
@@ -60,7 +61,9 @@ class ReceiptsController < ApplicationController
     if params[:receipt].present?
       if params.dig(:receipt, :accept_suggestions) == "1"
         if receipt.accept_extraction_suggestions
-          return redirect_to receipts_return_path, notice: t("sure_family.receipts.details_saved"), status: :see_other
+          auto_matched = Receipt::AutoMatcher.call(receipt, entries: Current.annotatable_entries, user: Current.user)
+          notice = auto_matched ? "auto_matched" : "details_saved"
+          return redirect_to receipts_return_path, notice: t("sure_family.receipts.#{notice}"), status: :see_other
         end
         return redirect_to receipts_return_path, alert: receipt.errors.full_messages.to_sentence, status: :see_other
       end
