@@ -18,6 +18,7 @@ class ReceiptInboxTest < ApplicationSystemTestCase
     assert_includes page.evaluate_script("Array.from(document.querySelector('#new_receipt_category_id').options).map(option => option.text)"), "Test"
     page.execute_script("document.querySelector('#new_receipt_category_id').scrollIntoView({ block: 'center' })")
     find("#new_receipt_category_id").select("Test")
+    find("select[name='receipt[property_account_id]']").select("123 Maybe Court")
     click_button "Save receipt"
 
     assert_selector "h2", text: "Unmatched receipts (1)"
@@ -25,6 +26,7 @@ class ReceiptInboxTest < ApplicationSystemTestCase
     assert receipt.file.attached?
     assert_nil receipt.transaction_id
     assert_equal categories(:one), receipt.category
+    assert_equal accounts(:property), receipt.property_account
 
     fill_in "Find a transaction to match", with: "Historical camera"
     within "#unmatched-receipts" do

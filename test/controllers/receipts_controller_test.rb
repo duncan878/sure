@@ -13,7 +13,45 @@ class ReceiptsControllerTest < ActionDispatch::IntegrationTest
     assert_select "input[type=file][name='receipt[camera_file]'][accept='image/*'][capture='environment']"
     assert_select "form[action='#{receipts_path}'] input[name='receipt[tag_ids][]']"
     assert_select "select[name='receipt[category_id]']"
+    assert_select "select[name='receipt[property_account_id]']"
     assert_select "h2", text: /Unmatched receipts/
+  end
+
+  test "links a saved receipt to a property and filters by that property" do
+    property = accounts(:property)
+    post receipts_path, params: { receipt: {
+      name: "House supplies", property_account_id: property.id,
+      file: fixture_file_upload("profile_image.png", "image/png")
+    } }
+    receipt = @user.family.receipts.find_by!(name: "House supplies")
+
+    assert_equal property, receipt.property_account
+    assert receipt.file.attached?
+
+    get receipts_path(property_account_id: property.id)
+    assert_response :success
+    assert_select "#unmatched-receipts article", text: /Property: 123 Maybe Court/
+
+    patch receipt_path(receipt), params: { receipt: { property_account_id: "" } }
+    assert_nil receipt.reload.property_account
+    assert receipt.file.attached?
+
+    get receipts_path(property_account_id: property.id)
+    assert_select "#unmatched-receipts article", count: 0
+  end
+
+  test "rejects a property outside the user's accessible accounts" do
+    other_user = users(:empty)
+    other_property = other_user.family.accounts.create!(
+      owner: other_user, name: "Private property", balance: 0, currency: "AUD", accountable: Property.new)
+
+    assert_no_difference "Receipt.count" do
+      post receipts_path, params: { receipt: {
+        property_account_id: other_property.id,
+        file: fixture_file_upload("profile_image.png", "image/png")
+      } }
+    end
+    assert_response :not_found
   end
 
   test "captures a camera photo without an existing transaction" do

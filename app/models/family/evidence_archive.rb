@@ -38,6 +38,7 @@ class Family::EvidenceArchive
         user_id: receipt.user_id,
         financial_entity_id: receipt.financial_entity_id,
         category_name: receipt.category&.name,
+        property_account_id: receipt.property_account_id,
         transaction_id: receipt.transaction_id,
         name: receipt.name,
         purchased_on: receipt.purchased_on,
@@ -106,7 +107,7 @@ class Family::EvidenceArchive
     end
 
     manifest = {
-      version: 7,
+      version: 8,
       source_family_id: @family.id,
       financial_entities: @family.financial_entities.order(:id).map { |entity| entity.as_json(only: %w[id name kind]) },
       tags: @family.tags.order(:id).map { |tag| tag.as_json(only: %w[id name color]) },
@@ -160,6 +161,7 @@ class Family::EvidenceArchive
       receipts_with_unresolved_matches: [],
       receipt_uploaders_reassigned: 0
     }
+    summary.merge!(receipt_properties_unresolved: 0, receipts_with_unresolved_properties: [])
     summary.merge!(transaction_attachments_created: 0, transaction_attachments_existing: 0,
                    transaction_attachments_unresolved: 0, unresolved_attachment_ids: [])
     summary.merge!(account_owner_assignments_applied: 0, account_owner_assignments_unresolved: 0,
@@ -213,7 +215,7 @@ class Family::EvidenceArchive
     end
 
     def validate_manifest!(manifest)
-      raise Error, "Unsupported evidence archive" unless manifest.is_a?(Hash) && (1..7).cover?(manifest["version"])
+      raise Error, "Unsupported evidence archive" unless manifest.is_a?(Hash) && (1..8).cover?(manifest["version"])
       validate_uuid!(manifest["source_family_id"])
 
       %w[financial_entities account_assignments transaction_assignments receipts].each do |key|
@@ -275,6 +277,10 @@ class Family::EvidenceArchive
               (receipt["category_name"].is_a?(String) && receipt["category_name"].length.between?(1, 255) &&
                 DatabaseTextValidator.acceptable?(receipt["category_name"]))))
           raise Error, "Invalid receipt category"
+        end
+        if manifest["version"] >= 8
+          raise Error, "Missing receipt property" unless receipt.key?("property_account_id")
+          validate_uuid!(receipt["property_account_id"]) if receipt["property_account_id"].present?
         end
         unless receipt["name"].is_a?(String) && receipt["name"].present? && receipt["filename"].is_a?(String) && receipt["filename"].present?
           raise Error, "Invalid receipt name or filename"
@@ -528,6 +534,12 @@ class Family::EvidenceArchive
         category = if version >= 7 && data["category_name"].present?
           categories_by_name[data["category_name"]] ||= @family.categories.find_or_create_by!(name: data["category_name"])
         end
+        property = target_record(:accounts, "Account", data["property_account_id"]) if version >= 8 && data["property_account_id"].present?
+        raise Error, "Receipt property is not a property account" if property && property.accountable_type != "Property"
+        if version >= 8 && data["property_account_id"].present? && !property
+          summary[:receipt_properties_unresolved] += 1
+          summary[:receipts_with_unresolved_properties] << data.fetch("id")
+        end
         existing = Receipt.find_by(id: data.fetch("id"))
         if existing
           unless existing.family_id == @family.id && existing.file.attached? && Digest::SHA256.hexdigest(existing.file.download) == data.fetch("sha256")
@@ -551,6 +563,10 @@ class Family::EvidenceArchive
           if version >= 7 && category
             raise Error, "Receipt category conflicts with target" if existing.category_id && existing.category_id != category.id
             existing.update!(category: category) if existing.category_id.nil?
+          end
+          if version >= 8 && property
+            raise Error, "Receipt property conflicts with target" if existing.property_account_id && existing.property_account_id != property.id
+            existing.update!(property_account: property) if existing.property_account_id.nil?
           end
           if data["transaction_id"].present?
             expected_transaction = target_record(:transactions, "Transaction", data["transaction_id"])
@@ -576,6 +592,7 @@ class Family::EvidenceArchive
           user: original_user || fallback_user,
           financial_entity: entity_map[data["financial_entity_id"]],
           category: category,
+          property_account: property,
           matched_transaction: transaction,
           name: data.fetch("name"),
           purchased_on: data["purchased_on"],

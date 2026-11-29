@@ -1,6 +1,37 @@
 require "test_helper"
 
 class ReceiptTest < ActiveSupport::TestCase
+  test "a receipt links only to a property account in its family" do
+    user = users(:family_admin)
+    receipt = user.family.receipts.new(user:, name: "House supplies", property_account: accounts(:property))
+    receipt.file.attach(io: StringIO.new("receipt bytes"), filename: "receipt.png", content_type: "image/png")
+
+    assert receipt.valid?
+
+    receipt.property_account = accounts(:depository)
+    assert_not receipt.valid?
+    assert receipt.errors[:property_account].present?
+
+    receipt.property_account = users(:empty).family.accounts.create!(
+      owner: users(:empty), name: "Other family property", balance: 0, currency: "AUD", accountable: Property.new)
+    assert_not receipt.valid?
+    assert receipt.errors[:property_account].present?
+  end
+
+  test "removing a property account leaves the receipt and original file" do
+    user = users(:family_admin)
+    property = user.family.accounts.create!(
+      owner: user, name: "Temporary property", balance: 0, currency: "AUD", accountable: Property.new)
+    receipt = user.family.receipts.new(user:, name: "House supplies", property_account: property)
+    receipt.file.attach(io: StringIO.new("receipt bytes"), filename: "receipt.png", content_type: "image/png")
+    receipt.save!
+
+    property.destroy!
+
+    assert_nil receipt.reload.property_account_id
+    assert_equal "receipt bytes", receipt.file.download
+  end
+
   test "a receipt category must belong to its family" do
     user = users(:family_admin)
     foreign_category = users(:empty).family.categories.create!(name: "Private category")

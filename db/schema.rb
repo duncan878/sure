@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_11_29_040000) do
+ActiveRecord::Schema[8.1].define(version: 2026_11_30_020000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pgcrypto"
@@ -2137,11 +2137,13 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_29_040000) do
     t.decimal "suggested_gst_amount_aud", precision: 19, scale: 4
     t.decimal "deductible_use_percentage", precision: 5, scale: 2
     t.uuid "category_id"
+    t.uuid "property_account_id"
     t.index ["category_id"], name: "index_receipts_on_category_id"
     t.index ["family_id", "created_at"], name: "index_receipts_on_family_id_and_created_at"
     t.index ["family_id", "transaction_id"], name: "index_receipts_on_family_id_and_transaction_id"
     t.index ["family_id"], name: "index_receipts_on_family_id"
     t.index ["financial_entity_id"], name: "index_receipts_on_financial_entity_id"
+    t.index ["property_account_id"], name: "index_receipts_on_property_account_id"
     t.index ["transaction_id"], name: "index_receipts_on_transaction_id"
     t.index ["user_id"], name: "index_receipts_on_user_id"
     t.check_constraint "deductible_use_percentage IS NULL OR deductible_use_percentage >= 0::numeric AND deductible_use_percentage <= 100::numeric", name: "chk_receipts_deductible_use_percentage"
@@ -3363,6 +3365,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_29_040000) do
   add_foreign_key "questrade_accounts", "questrade_items"
   add_foreign_key "questrade_items", "families"
   add_foreign_key "receipts", "families"
+  add_foreign_key "receipts", "accounts", column: "property_account_id", on_delete: :nullify
   add_foreign_key "receipts", "categories", column: ["category_id", "family_id"], primary_key: ["id", "family_id"]
   add_foreign_key "receipts", "financial_entities", column: ["financial_entity_id", "family_id"], primary_key: ["id", "family_id"]
   add_foreign_key "receipts", "transactions"

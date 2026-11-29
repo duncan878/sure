@@ -231,6 +231,7 @@ class Family::DataExporterTest < ActiveSupport::TestCase
       purchased_on: Date.new(2026, 7, 12), recorded_amount: 42.35, amount_currency: "AUD",
       gst_shown_amount_aud: 3.85, deductible_use_percentage: 75, notes: "@review"
     )
+    receipt.property_account = accounts(:property)
     receipt.file.attach(io: StringIO.new("synthetic receipt bytes"), filename: "receipt.png", content_type: "image/png")
     receipt.save!
     receipt.tags << @tag
@@ -258,6 +259,8 @@ class Family::DataExporterTest < ActiveSupport::TestCase
       assert_equal "BallCraft", row["activity_entity"]
       assert_equal "Test Category", row["receipt_category"]
       assert_equal "", row["activity_category"]
+      assert_equal accounts(:property).id, row["property_account_id"]
+      assert_equal "123 Maybe Court", row["property"]
       pending_row = rows.find { |item| item["receipt_id"] == pending.id }
       assert_equal "Test Category", pending_row["receipt_category"]
       assert_equal "Test Category", pending_row["activity_category"]

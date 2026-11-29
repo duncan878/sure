@@ -16,7 +16,8 @@ class Family::EvidenceArchiveTest < ActiveSupport::TestCase
     transaction.update!(financial_entity: entity)
     receipt = create_receipt(@source, @source_user, entity, transaction, "portable receipt bytes")
     receipt.update!(category: categories(:food_and_drink), recorded_amount: BigDecimal("42.35"), amount_currency: "AUD",
-                    gst_shown_amount_aud: BigDecimal("3.85"), deductible_use_percentage: BigDecimal("75"))
+                    gst_shown_amount_aud: BigDecimal("3.85"), deductible_use_percentage: BigDecimal("75"),
+                    property_account: accounts(:property))
     receipt.tags << tags(:one)
     original_created_at = receipt.created_at
 
@@ -24,7 +25,7 @@ class Family::EvidenceArchiveTest < ActiveSupport::TestCase
 
     Zip::File.open_buffer(export) do |zipfile|
       manifest = JSON.parse(zipfile.read(Family::EvidenceArchive::MANIFEST_PATH))
-      assert_equal 7, manifest.fetch("version")
+      assert_equal 8, manifest.fetch("version")
       assert_equal @source.id, manifest.fetch("source_family_id")
       assert_equal [ receipt.id ], manifest.fetch("receipts").map { |row| row.fetch("id") }
       assert_equal "42.35", manifest.fetch("receipts").first.fetch("recorded_amount")
@@ -32,6 +33,7 @@ class Family::EvidenceArchiveTest < ActiveSupport::TestCase
       assert_equal "3.85", manifest.fetch("receipts").first.fetch("gst_shown_amount_aud")
       assert_equal "75.0", manifest.fetch("receipts").first.fetch("deductible_use_percentage")
       assert_equal "Food & Drink", manifest.fetch("receipts").first.fetch("category_name")
+      assert_equal accounts(:property).id, manifest.fetch("receipts").first.fetch("property_account_id")
       assert_equal [ tags(:one).id ], manifest.fetch("receipts").first.fetch("tag_ids")
       assert_includes manifest.fetch("tags").map { |row| row.fetch("id") }, tags(:one).id
       assert_equal "portable receipt bytes", zipfile.read("evidence/receipts/#{receipt.id}")
@@ -51,6 +53,8 @@ class Family::EvidenceArchiveTest < ActiveSupport::TestCase
       assert_equal 1, result[:receipt_matches_unresolved]
       assert_equal [ receipt.id ], result[:receipts_with_unresolved_matches]
       assert_equal 1, result[:receipt_uploaders_reassigned]
+      assert_equal 1, result[:receipt_properties_unresolved]
+      assert_equal [ receipt.id ], result[:receipts_with_unresolved_properties]
 
       imported = @target.receipts.find(receipt.id)
       assert_equal @target_user, imported.user
@@ -65,6 +69,7 @@ class Family::EvidenceArchiveTest < ActiveSupport::TestCase
       assert_equal BigDecimal("3.85"), imported.gst_shown_amount_aud
       assert_equal BigDecimal("75"), imported.deductible_use_percentage
       assert_equal "Food & Drink", imported.category.name
+      assert_nil imported.property_account_id
       assert_equal [ tags(:one).name ], imported.tags.pluck(:name)
 
       again = Family::EvidenceArchive.new(@target).import_from(zipfile, user: @target_user)
@@ -72,6 +77,27 @@ class Family::EvidenceArchiveTest < ActiveSupport::TestCase
       assert_equal 1, again[:receipts_existing]
       assert_operator again[:tags_existing], :>=, 1
       assert_equal 1, @target.receipts.where(id: receipt.id).count
+    end
+  end
+
+  test "a mapped property link and receipt file survive an evidence archive restore" do
+    source_property = accounts(:property)
+    receipt = create_receipt(@source, @source_user, nil, nil, "house evidence bytes")
+    receipt.update!(property_account: source_property)
+    target_property = @target.accounts.create!(
+      name: "Restored house", accountable: Property.new, balance: 0, currency: "AUD")
+    session = @target.import_sessions.create!(import_type: "SureImport", status: :complete)
+    session.source_mappings.create!(
+      family: @target, source_type: "Account", source_id: source_property.id, target: target_property)
+
+    Zip::File.open_buffer(Family::DataExporter.new(@source).generate_export) do |zipfile|
+      receipt.destroy!
+      result = Family::EvidenceArchive.new(@target).import_from(zipfile, user: @target_user, import_session: session)
+
+      assert_equal 0, result[:receipt_properties_unresolved]
+      restored = @target.receipts.find(receipt.id)
+      assert_equal target_property, restored.property_account
+      assert_equal "house evidence bytes", restored.file.download
     end
   end
 
@@ -225,7 +251,7 @@ class Family::EvidenceArchiveTest < ActiveSupport::TestCase
 
     Zip::File.open_buffer(Family::DataExporter.new(@source).generate_export) do |zipfile|
       manifest = JSON.parse(zipfile.read(Family::EvidenceArchive::MANIFEST_PATH))
-      assert_equal 7, manifest.fetch("version")
+      assert_equal 8, manifest.fetch("version")
       assert_equal "original invoice bytes", zipfile.read("evidence/transaction_attachments/#{source_attachment_id}")
 
       result = Family::EvidenceArchive.new(@target).import_from(zipfile, user: @target_user, import_session: session)

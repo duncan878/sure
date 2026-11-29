@@ -11,6 +11,7 @@ class Receipt < ApplicationRecord
   belongs_to :user, optional: true
   belongs_to :financial_entity, optional: true
   belongs_to :category, optional: true
+  belongs_to :property_account, class_name: "Account", optional: true
   belongs_to :matched_transaction, class_name: "Transaction", foreign_key: :transaction_id, optional: true, inverse_of: :receipts
   has_many :taggings, as: :taggable, dependent: :destroy
   has_many :tags, through: :taggings
@@ -44,6 +45,7 @@ class Receipt < ApplicationRecord
   scope :tagged_with, ->(tag_id) {
     where(id: Tagging.where(taggable_type: "Receipt", tag_id:).select(:taggable_id))
   }
+  scope :for_property_account, ->(account_id) { where(property_account_id: account_id) }
   scope :for_financial_year, ->(start_year, time_zone: Time.zone) {
     start_date = Date.new(start_year, 7, 1)
     end_date = Date.new(start_year + 1, 7, 1)
@@ -231,6 +233,8 @@ class Receipt < ApplicationRecord
       errors.add(:user, :invalid) if user && user.family_id != family_id
       errors.add(:financial_entity, :invalid) if financial_entity && financial_entity.family_id != family_id
       errors.add(:category, :invalid) if category && category.family_id != family_id
+      errors.add(:property_account, :invalid) if property_account &&
+        (property_account.family_id != family_id || property_account.accountable_type != "Property")
       return unless matched_transaction
 
       errors.add(:matched_transaction, :invalid) if matched_transaction.entry&.account&.family_id != family_id

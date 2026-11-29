@@ -79,6 +79,12 @@ en:
       currency: Currency code
       recorded_total: "Recorded receipt total: %{currency} %{amount}"
       recorded_category: "Expense category: %{category}"
+      property_account: Property
+      no_property: No property assigned
+      all_properties: All properties
+      linked_property: "Property: %{property}"
+      property_help: "Links the full receipt to a property. Ownership and tax treatment are recorded separately."
+      add_property: Add a property in Sure.
       possible_duplicate_upload:
         one: "Possible duplicate upload: 1 other saved receipt"
         other: "Possible duplicate upload: %{count} other saved receipts"

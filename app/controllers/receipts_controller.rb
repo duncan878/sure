@@ -8,6 +8,7 @@ class ReceiptsController < ApplicationController
     @transaction_query = params[:transaction_query].to_s.strip.first(100)
     @entity_filter_id = params[:entity_id].to_s.presence
     @tag_filter_id = params[:tag_id].to_s.presence
+    @property_filter_id = params[:property_account_id].to_s.presence
     @duplicate_of_id = params[:duplicate_of].to_s.presence
     @duplicate_of = owned_receipts.with_attached_file.find_by(id: @duplicate_of_id) if @duplicate_of_id
     @financial_year = selected_financial_year if params[:financial_year].present?
@@ -18,7 +19,7 @@ class ReceiptsController < ApplicationController
       [ t("sure_family.receipts.financial_year_option", start: year, end: year + 1), year ]
     end
     @return_query_params = receipts_return_params
-    receipts = searched_receipts.includes(:financial_entity, :category, :tags,
+    receipts = searched_receipts.includes(:financial_entity, :category, :property_account, :tags,
       { matched_transaction: [ :financial_entity, :category, :tags, { entry: { account: :financial_entity } } ] },
       file_attachment: :blob).order(created_at: :desc)
     per_page = safe_per_page(20)
@@ -37,6 +38,7 @@ class ReceiptsController < ApplicationController
         .to_set
     end
     @entities = Current.family.financial_entities.order(:name)
+    @property_accounts = Current.user.accessible_accounts.where(accountable_type: "Property").order(:name).load
     @categories = Current.family.categories.alphabetically_by_hierarchy.load
     @tags = Current.family.tags.alphabetically.load
     @transactions = @transaction_query.present? ? matching_transactions.load : []
@@ -47,7 +49,7 @@ class ReceiptsController < ApplicationController
   end
 
   def create
-    attributes = receipt_params.except(:financial_entity_id, :category_id, :tag_ids)
+    attributes = receipt_params.except(:financial_entity_id, :category_id, :property_account_id, :tag_ids)
     camera_file = attributes.delete(:camera_file)
     attributes[:file] = camera_file if camera_file.present?
     receipt = Current.family.receipts.new(attributes)
@@ -55,6 +57,7 @@ class ReceiptsController < ApplicationController
     receipt.name = receipt.file.filename.to_s if receipt.name.blank? && receipt.file.attached?
     receipt.financial_entity = selected_entity
     receipt.category = selected_category
+    receipt.property_account = selected_property_account
     receipt.tags = selected_tags if receipt_params.key?(:tag_ids)
     receipt.extraction_status = "pending"
     if receipt.save
@@ -81,6 +84,7 @@ class ReceiptsController < ApplicationController
       attributes = {}
       attributes[:financial_entity] = selected_entity if receipt_params.key?(:financial_entity_id)
       attributes[:category] = selected_category if receipt_params.key?(:category_id)
+      attributes[:property_account] = selected_property_account if receipt_params.key?(:property_account_id)
       attributes.merge!(receipt_params.slice(:name, :purchased_on, :notes, :recorded_amount, :amount_currency,
         :gst_shown_amount_aud, :deductible_use_percentage))
       tags = selected_tags if receipt_params.key?(:tag_ids)
@@ -145,6 +149,10 @@ class ReceiptsController < ApplicationController
         tag = Current.family.tags.find_by(id: @tag_filter_id)
         scope = tag ? scope.tagged_with(tag.id) : scope.none
       end
+      if @property_filter_id
+        property = Current.user.accessible_accounts.where(accountable_type: "Property").find_by(id: @property_filter_id)
+        scope = property ? scope.for_property_account(property.id) : scope.none
+      end
       scope = scope.for_financial_year(@financial_year, time_zone: Current.family.resolved_time_zone) if @financial_year
       return scope if @receipt_query.blank?
 
@@ -169,6 +177,7 @@ class ReceiptsController < ApplicationController
         transaction_query: params[:transaction_query].to_s.strip.first(100).presence,
         entity_id: params[:entity_id].to_s.presence,
         tag_id: params[:tag_id].to_s.presence,
+        property_account_id: params[:property_account_id].to_s.presence,
         duplicate_of: params[:duplicate_of].to_s.presence,
         financial_year: params[:financial_year].present? ? selected_financial_year : nil,
         unmatched_page: params[:unmatched_page].to_i.positive? ? params[:unmatched_page].to_i : nil,
@@ -178,7 +187,7 @@ class ReceiptsController < ApplicationController
     end
 
     def receipt_params
-      params.require(:receipt).permit(:name, :purchased_on, :notes, :financial_entity_id, :category_id, :file, :camera_file, :recorded_amount,
+      params.require(:receipt).permit(:name, :purchased_on, :notes, :financial_entity_id, :category_id, :property_account_id, :file, :camera_file, :recorded_amount,
         :amount_currency, :gst_shown_amount_aud, :deductible_use_percentage, tag_ids: [])
     end
 
@@ -194,6 +203,11 @@ class ReceiptsController < ApplicationController
     def selected_category
       id = receipt_params[:category_id]
       Current.family.categories.find(id) if id.present?
+    end
+
+    def selected_property_account
+      id = receipt_params[:property_account_id]
+      Current.user.accessible_accounts.where(accountable_type: "Property").find(id) if id.present?
     end
 
     def matching_transactions
