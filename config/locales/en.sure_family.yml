@@ -68,7 +68,9 @@ en:
       title: Receipt inbox
       description: Photograph or upload a receipt now. Confirmed details can match a transaction automatically; others stay in the inbox.
       capture: Capture receipt
-      file: Photo or PDF
+      take_photo: Take photo
+      file: Choose existing photo or PDF
+      choose_one_file: Choose one option. A receipt image or PDF is required.
       name: Description
       name_hint: Optional; filename will be used
       optional_details: Add details (optional)

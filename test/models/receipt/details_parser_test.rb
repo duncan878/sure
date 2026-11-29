@@ -19,6 +19,14 @@ class Receipt::DetailsParserTest < ActiveSupport::TestCase
     assert_nil details[:gst]
   end
 
+  test "does not suggest a supplier from isolated weak OCR text" do
+    details = Receipt::DetailsParser.call("ip ale\nshowing unclear text\n")
+
+    assert_nil details[:name]
+    assert_nil details[:date]
+    assert_nil details[:amount]
+  end
+
   test "does not mistake tax or savings totals for the amount paid" do
     details = Receipt::DetailsParser.call("SHOP\nTOTAL $13.20\nTOTAL GST $1.20\nTOTAL SAVINGS $2.00")
 

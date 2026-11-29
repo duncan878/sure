@@ -47,7 +47,10 @@ class ReceiptsController < ApplicationController
   end
 
   def create
-    receipt = Current.family.receipts.new(receipt_params.except(:financial_entity_id, :category_id, :tag_ids))
+    attributes = receipt_params.except(:financial_entity_id, :category_id, :tag_ids)
+    camera_file = attributes.delete(:camera_file)
+    attributes[:file] = camera_file if camera_file.present?
+    receipt = Current.family.receipts.new(attributes)
     receipt.user = Current.user
     receipt.name = receipt.file.filename.to_s if receipt.name.blank? && receipt.file.attached?
     receipt.financial_entity = selected_entity
@@ -175,7 +178,7 @@ class ReceiptsController < ApplicationController
     end
 
     def receipt_params
-      params.require(:receipt).permit(:name, :purchased_on, :notes, :financial_entity_id, :category_id, :file, :recorded_amount,
+      params.require(:receipt).permit(:name, :purchased_on, :notes, :financial_entity_id, :category_id, :file, :camera_file, :recorded_amount,
         :amount_currency, :gst_shown_amount_aud, :deductible_use_percentage, tag_ids: [])
     end
 

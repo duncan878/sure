@@ -12,8 +12,8 @@ class ReceiptInboxTest < ApplicationSystemTestCase
     page.current_window.resize_to(390, 844)
 
     visit receipts_path
-    assert_selector "input[name='receipt[file]'][capture='environment']"
-    attach_file "Photo or PDF", Rails.root.join("test/fixtures/files/profile_image.png")
+    assert_selector "input[name='receipt[camera_file]'][accept='image/*'][capture='environment']"
+    attach_file "Take photo", Rails.root.join("test/fixtures/files/profile_image.png")
     find("summary", text: "Add details (optional)").click
     assert_includes page.evaluate_script("Array.from(document.querySelector('#new_receipt_category_id').options).map(option => option.text)"), "Test"
     page.execute_script("document.querySelector('#new_receipt_category_id').scrollIntoView({ block: 'center' })")

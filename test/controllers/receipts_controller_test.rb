@@ -10,9 +10,25 @@ class ReceiptsControllerTest < ActionDispatch::IntegrationTest
 
     assert_response :success
     assert_select "input[type=file][name='receipt[file]']"
+    assert_select "input[type=file][name='receipt[camera_file]'][accept='image/*'][capture='environment']"
     assert_select "form[action='#{receipts_path}'] input[name='receipt[tag_ids][]']"
     assert_select "select[name='receipt[category_id]']"
     assert_select "h2", text: /Unmatched receipts/
+  end
+
+  test "captures a camera photo without an existing transaction" do
+    assert_difference "Receipt.count", 1 do
+      post receipts_path, params: { receipt: {
+        camera_file: fixture_file_upload("profile_image.png", "image/png")
+      } }
+    end
+
+    receipt = @user.family.receipts.order(:created_at).last
+    assert_redirected_to receipts_path
+    assert_equal "profile_image.png", receipt.name
+    assert receipt.file.attached?
+    assert_nil receipt.transaction_id
+    assert_equal "pending", receipt.extraction_status
   end
 
   test "flags matching uploaded files for review within the visible receipt scope" do

@@ -10,7 +10,8 @@ class Receipt::DetailsParser
   def self.call(text)
     lines = text.to_s.lines.map(&:strip).reject(&:blank?)
     amount = amount_from(lines)
-    { name: name_from(lines), date: date_from(lines), amount:, gst: gst_from(lines, total: amount) }
+    date = date_from(lines)
+    { name: (name_from(lines) if date || amount), date:, amount:, gst: gst_from(lines, total: amount) }
   end
 
   def self.name_from(lines)
