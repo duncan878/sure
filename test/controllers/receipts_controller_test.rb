@@ -503,6 +503,51 @@ class ReceiptsControllerTest < ActionDispatch::IntegrationTest
     assert_select "#unmatched-receipts article form button", text: /Confirm suggested details/, count: 0
   end
 
+  test "polls an owned receipt while extraction is pending and stops when suggestions arrive" do
+    receipt = @user.family.receipts.create!(
+      user: @user, name: "profile_image.png", extraction_status: "pending",
+      file: fixture_file_upload("profile_image.png", "image/png")
+    )
+    frame = "turbo-frame#receipt_extraction_#{receipt.id}"
+    status_path = extraction_status_receipt_path(receipt, receipt_query: "profile_image")
+
+    get receipts_path(receipt_query: "profile_image")
+    assert_response :success
+    assert_select "#{frame}[data-controller='polling'][data-polling-url-value='#{status_path}']", text: /Reading receipt/
+
+    get status_path
+    assert_response :success
+    assert_select "#{frame}[data-controller='polling'][data-polling-url-value='#{status_path}']", text: /Reading receipt/
+
+    receipt.update!(extraction_status: "complete", suggested_name: "BUNNINGS WAREHOUSE", suggested_amount: 27.45)
+    get status_path
+    assert_response :success
+    assert_select "#{frame}[data-polling-url-value]", count: 0
+    assert_select frame, text: /Suggested receipt total: 27.45/
+    assert_select "#{frame} form[data-turbo-frame='_top'] input[name='receipt[accept_suggestions]'][value='1']"
+    assert_nil receipt.reload.recorded_amount
+    assert_equal "profile_image.png", receipt.name
+
+    receipt.update!(extraction_status: "failed")
+    get status_path
+    assert_select "#{frame}[data-polling-url-value]", count: 0
+    assert_select frame, text: /Text could not be read/
+  end
+
+  test "does not expose another family's extraction status" do
+    other_user = users(:empty)
+    receipt = other_user.family.receipts.create!(
+      user: other_user, name: "Private receipt", extraction_status: "complete",
+      suggested_name: "PRIVATE SUPPLIER",
+      file: fixture_file_upload("profile_image.png", "image/png")
+    )
+
+    get extraction_status_receipt_path(receipt)
+
+    assert_response :not_found
+    assert_not_includes response.body, "PRIVATE SUPPLIER"
+  end
+
   test "accepting OCR details does not replace a custom receipt name" do
     receipt = @user.family.receipts.create!(
       user: @user, name: "My notes", extraction_status: "complete",

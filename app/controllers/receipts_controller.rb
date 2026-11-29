@@ -120,6 +120,11 @@ class ReceiptsController < ApplicationController
     redirect_to receipts_return_path, notice: t("sure_family.receipts.extraction_queued"), status: :see_other
   end
 
+  def extraction_status
+    receipt = owned_receipts.find(params[:id])
+    render partial: "receipts/extraction_status", locals: { receipt:, return_query_params: receipts_return_params }
+  end
+
   private
 
     def owned_receipts

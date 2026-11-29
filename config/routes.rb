@@ -489,6 +489,7 @@ Rails.application.routes.draw do
   patch "transactions/:id/financial_entity", to: "financial_entity_assignments#transaction", as: :transaction_financial_entity
   resources :receipts, only: %i[index create update] do
     post :extract, on: :member
+    get :extraction_status, on: :member
     resource :bank_reconciliation, only: %i[new create], controller: :receipt_bank_reconciliations
   end
 

@@ -16,30 +16,7 @@
   <% end %>
   <p><%= link_to t("sure_family.receipts.open_file"), rails_blob_path(receipt.file, disposition: "inline"), target: "_blank", rel: "noopener", class: "text-sm text-primary underline" %></p>
   <% if receipt.notes.present? %><p class="text-sm text-secondary"><%= receipt.notes %></p><% end %>
-  <% if receipt.extraction_status == "pending" %>
-    <p class="text-sm text-secondary"><%= t("sure_family.receipts.extraction_pending") %></p>
-  <% elsif receipt.extraction_status == "complete" %>
-    <% if receipt.suggested_name_available? %>
-      <p class="text-sm text-secondary"><%= t("sure_family.receipts.suggested_name", name: receipt.suggested_name) %></p>
-    <% end %>
-    <% if receipt.purchased_on.nil? && receipt.suggested_purchased_on.present? %>
-      <p class="text-sm text-secondary"><%= t("sure_family.receipts.suggested_date", date: receipt.suggested_purchased_on) %></p>
-    <% end %>
-    <% if receipt.recorded_amount.nil? && receipt.suggested_amount.present? %>
-      <p class="text-sm text-secondary"><%= t("sure_family.receipts.suggested_total", amount: number_to_currency(receipt.suggested_amount, unit: "", precision: 2).strip) %></p>
-    <% end %>
-    <% if receipt.gst_shown_amount_aud.nil? && receipt.suggested_gst_amount_aud.present? %>
-      <p class="text-sm text-secondary"><%= t("sure_family.receipts.suggested_gst", amount: number_to_currency(receipt.suggested_gst_amount_aud, unit: "", precision: 2).strip) %></p>
-    <% end %>
-    <% if receipt.unconfirmed_extraction_suggestions? %>
-      <%= button_to t("sure_family.receipts.use_suggestions", currency: receipt.amount_currency), receipt_path(receipt), method: :patch, params: { receipt: { accept_suggestions: "1" } }.merge(@return_query_params), class: "text-sm text-primary underline" %>
-    <% end %>
-    <% if receipt.suggested_name.blank? && receipt.suggested_purchased_on.nil? && receipt.suggested_amount.nil? && receipt.suggested_gst_amount_aud.nil? %>
-      <p class="text-sm text-secondary"><%= t("sure_family.receipts.extraction_empty") %></p>
-    <% end %>
-  <% elsif receipt.extraction_status == "failed" %>
-    <p class="text-sm text-secondary"><%= t("sure_family.receipts.extraction_failed") %></p>
-  <% end %>
+  <%= render "receipts/extraction_status", receipt: receipt, return_query_params: @return_query_params %>
   <%= button_to t("sure_family.receipts.extract_again"), extract_receipt_path(receipt), params: @return_query_params, class: "text-sm text-primary underline" %>
   <%= form_with url: receipt_path(receipt), method: :patch, scope: :receipt, class: "space-y-2" do |form| %>
     <%= render "receipts/return_fields", query_params: @return_query_params %>

@@ -41,4 +41,30 @@ class ReceiptInboxTest < ApplicationSystemTestCase
     assert_equal categories(:one), entry.transaction.reload.category
     assert receipt.file.attached?
   end
+
+  test "shows local OCR suggestions without refreshing the receipt inbox" do
+    receipt = File.open(Rails.root.join("test/fixtures/files/profile_image.png")) do |file|
+      @user.family.receipts.create!(
+        user: @user, name: "profile_image.png", extraction_status: "pending",
+        file: { io: file, filename: "profile_image.png", content_type: "image/png" }
+      )
+    end
+    frame = "turbo-frame#receipt_extraction_#{receipt.id}"
+    page.current_window.resize_to(390, 844)
+
+    visit receipts_path
+    assert_selector frame, text: /Reading receipt locally/
+
+    receipt.update!(extraction_status: "complete", suggested_name: "BUNNINGS WAREHOUSE", suggested_amount: 27.45)
+
+    assert_selector frame, text: /Suggested receipt total: 27.45/, wait: 10
+    assert_selector "#{frame} form[data-turbo-frame='_top']"
+    within frame do
+      click_button "Confirm suggested details"
+    end
+
+    assert_no_selector "#{frame} form[data-turbo-frame='_top']"
+    assert_equal BigDecimal("27.45"), receipt.reload.recorded_amount
+    assert_equal "BUNNINGS WAREHOUSE", receipt.name
+  end
 end
