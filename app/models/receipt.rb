@@ -36,6 +36,19 @@ class Receipt < ApplicationRecord
   scope :tagged_with, ->(tag_id) {
     where(id: Tagging.where(taggable_type: "Receipt", tag_id:).select(:taggable_id))
   }
+  scope :for_financial_year, ->(start_year, time_zone: Time.zone) {
+    start_date = Date.new(start_year, 7, 1)
+    end_date = Date.new(start_year + 1, 7, 1)
+    start_time = time_zone.local(start_year, 7, 1).utc
+    end_time = time_zone.local(start_year + 1, 7, 1).utc
+
+    where(<<~SQL.squish, start_date:, end_date:, start_time:, end_time:)
+      (COALESCE(receipts.purchased_on, receipts.suggested_purchased_on) >= :start_date
+        AND COALESCE(receipts.purchased_on, receipts.suggested_purchased_on) < :end_date)
+      OR (receipts.purchased_on IS NULL AND receipts.suggested_purchased_on IS NULL
+        AND receipts.created_at >= :start_time AND receipts.created_at < :end_time)
+    SQL
+  }
 
   def activity_financial_entity
     matched_transaction ? matched_transaction.effective_financial_entity : financial_entity

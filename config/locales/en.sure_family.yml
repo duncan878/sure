@@ -103,6 +103,10 @@ en:
       filter_entity: Financial entity
       filter_tag: Review tag
       all_tags: All tags
+      filter_financial_year: Financial year
+      all_years: All years
+      financial_year_option: "%{start}–%{end}"
+      financial_year_basis: "1 July to 30 June. Uses the purchase date, then the unconfirmed OCR date, then the upload date."
       receipt_search_hint: Search name, notes, or YYYY-MM-DD purchase date
       no_receipt_results: No receipts match these filters.
       search_hint: Search description, account, or YYYY-MM-DD date

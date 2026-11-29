@@ -1,4 +1,6 @@
 class ReceiptsController < ApplicationController
+  include FinancialYearSelectable
+
   before_action :require_non_guest!
 
   def index
@@ -6,6 +8,13 @@ class ReceiptsController < ApplicationController
     @transaction_query = params[:transaction_query].to_s.strip.first(100)
     @entity_filter_id = params[:entity_id].to_s.presence
     @tag_filter_id = params[:tag_id].to_s.presence
+    @financial_year = selected_financial_year if params[:financial_year].present?
+    current_year = Date.current.month >= 7 ? Date.current.year : Date.current.year - 1
+    years = ((current_year - 10)..(current_year + 1)).to_a
+    years << @financial_year if @financial_year && !years.include?(@financial_year)
+    @financial_year_options = years.sort.reverse.map do |year|
+      [ t("sure_family.receipts.financial_year_option", start: year, end: year + 1), year ]
+    end
     @return_query_params = receipts_return_params
     receipts = searched_receipts.includes(:financial_entity, :tags,
       { matched_transaction: [ :financial_entity, :tags, { entry: { account: :financial_entity } } ] },
@@ -111,6 +120,7 @@ class ReceiptsController < ApplicationController
         tag = Current.family.tags.find_by(id: @tag_filter_id)
         scope = tag ? scope.tagged_with(tag.id) : scope.none
       end
+      scope = scope.for_financial_year(@financial_year) if @financial_year
       return scope if @receipt_query.blank?
 
       if @receipt_query.match?(/\A\d{4}-\d{2}-\d{2}\z/)
@@ -134,6 +144,7 @@ class ReceiptsController < ApplicationController
         transaction_query: params[:transaction_query].to_s.strip.first(100).presence,
         entity_id: params[:entity_id].to_s.presence,
         tag_id: params[:tag_id].to_s.presence,
+        financial_year: params[:financial_year].present? ? selected_financial_year : nil,
         unmatched_page: params[:unmatched_page].to_i.positive? ? params[:unmatched_page].to_i : nil,
         matched_page: params[:matched_page].to_i.positive? ? params[:matched_page].to_i : nil,
         per_page: params[:per_page].present? ? safe_per_page(20) : nil

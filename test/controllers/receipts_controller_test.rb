@@ -110,6 +110,50 @@ class ReceiptsControllerTest < ActionDispatch::IntegrationTest
     assert_equal "Check GST", receipt.reload.notes
   end
 
+  test "filters receipts by July to June financial year using known dates then local upload date" do
+    @user.family.update!(timezone: "Australia/Melbourne")
+    create_receipt = ->(name, **attributes) {
+      @user.family.receipts.create!(
+        { user: @user, name:, file: fixture_file_upload("profile_image.png", "image/png") }.merge(attributes)
+      )
+    }
+    create_receipt.call("June purchase", purchased_on: Date.new(2026, 6, 30))
+    july = create_receipt.call("July purchase", purchased_on: Date.new(2026, 7, 1),
+      matched_transaction: transactions(:one))
+    create_receipt.call("Suggested July date", suggested_purchased_on: Date.new(2026, 7, 1))
+    create_receipt.call("Uploaded July local", created_at: Time.utc(2026, 6, 30, 15, 30))
+    create_receipt.call("Uploaded June local", created_at: Time.utc(2026, 6, 30, 13, 30))
+    create_receipt.call("Confirmed June over suggestion", purchased_on: Date.new(2026, 6, 30),
+      suggested_purchased_on: Date.new(2026, 7, 1))
+
+    get receipts_path(financial_year: 2026)
+    assert_response :success
+    assert_select "#unmatched-receipts article", count: 2
+    assert_select "#matched-receipts article", count: 1
+    assert_includes response.body, july.name
+    assert_select "select[name='financial_year'] option[selected][value='2026']"
+
+    get receipts_path(financial_year: 2025)
+    assert_response :success
+    assert_select "#unmatched-receipts article", count: 3
+    assert_select "#matched-receipts article", count: 0
+
+    get receipts_path(financial_year: "invalid")
+    assert_response :bad_request
+  end
+
+  test "keeps financial year selection after editing a receipt" do
+    receipt = @user.family.receipts.create!(
+      user: @user, name: "July supplies", purchased_on: Date.new(2026, 7, 3),
+      file: fixture_file_upload("profile_image.png", "image/png")
+    )
+
+    patch receipt_path(receipt), params: { receipt: { notes: "Check allocation" }, financial_year: 2026 }
+
+    assert_redirected_to receipts_path(financial_year: 2026)
+    assert_equal "Check allocation", receipt.reload.notes
+  end
+
   test "pages the unmatched inbox while keeping matched evidence visible" do
     21.times do |index|
       @user.family.receipts.create!(
