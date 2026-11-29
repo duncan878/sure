@@ -45,6 +45,24 @@
     <% end %>
   </section>
 
+  <% if @entity_tags.any? && @entities.any? && !Current.user.guest? %>
+    <section class="bg-container rounded-xl shadow-border-xs p-4 space-y-3">
+      <h2 class="text-primary font-medium"><%= t("sure_family.entities.use_existing_tags") %></h2>
+      <p class="text-sm text-secondary"><%= t("sure_family.entities.tag_backfill_help") %></p>
+      <%= form_with url: assign_financial_entities_from_tag_path, class: "space-y-3" do %>
+        <div>
+          <%= label_tag :tag_id, t("sure_family.entities.source_tag"), class: "block text-sm text-secondary" %>
+          <%= select_tag :tag_id, options_from_collection_for_select(@entity_tags, :id, :name), class: "w-full rounded-lg border border-secondary bg-container text-primary p-2" %>
+        </div>
+        <div>
+          <%= label_tag :financial_entity_id, t("sure_family.entities.target_entity"), class: "block text-sm text-secondary" %>
+          <%= select_tag :financial_entity_id, options_from_collection_for_select(@entities, :id, :name), class: "w-full rounded-lg border border-secondary bg-container text-primary p-2" %>
+        </div>
+        <%= render DS::Button.new(text: t("sure_family.entities.assign_from_tag"), type: :submit) %>
+      <% end %>
+    </section>
+  <% end %>
+
   <section class="bg-container rounded-xl shadow-border-xs p-4 space-y-3">
     <h2 class="text-primary font-medium"><%= t("sure_family.entities.account_assignments") %></h2>
     <% @accounts.each do |account| %>

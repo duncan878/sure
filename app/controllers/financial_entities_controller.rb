@@ -5,6 +5,7 @@ class FinancialEntitiesController < ApplicationController
 
   def index
     @entities = Current.family.financial_entities.order(:name)
+    @entity_tags = FinancialEntity::TagBackfill.entity_tags(Current.family).alphabetically
     @accounts = Current.user.accessible_accounts.order(:name)
     render layout: "settings"
   end

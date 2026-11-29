@@ -22,6 +22,21 @@ class FinancialEntityAssignmentsController < ApplicationController
     redirect_back_or_to transactions_path, notice: t("sure_family.entities.assignment_saved"), status: :see_other
   end
 
+  def from_tag
+    tag = FinancialEntity::TagBackfill.entity_tags(Current.family).find(params[:tag_id])
+    entity = Current.family.financial_entities.find(params[:financial_entity_id])
+    result = FinancialEntity::TagBackfill.new(
+      user: Current.user, tag:, entity:, annotatable_entries: Current.annotatable_entries
+    ).call
+
+    redirect_to financial_entities_path,
+      notice: t("sure_family.entities.tag_backfill_result",
+        transactions: t("sure_family.entities.tag_backfill_transactions", count: result.transactions),
+        receipts: t("sure_family.entities.tag_backfill_receipts", count: result.receipts)) +
+        (result.more_remaining ? " " + t("sure_family.entities.tag_backfill_more") : ""),
+      status: :see_other
+  end
+
   private
 
     def selected_entity

@@ -51,6 +51,19 @@ en:
       created: Financial entity created.
       updated: Financial entity updated.
       assignment_saved: Financial entity assignment saved.
+      use_existing_tags: Use existing entity tags
+      tag_backfill_help: Assign the chosen entity to transactions and unmatched receipts with one Entity tag and no explicit entity. A transaction can override its payment account's activity default; account ownership and existing tags stay. Transfers and records with multiple Entity tags are skipped. Up to 500 of each are processed at a time.
+      source_tag: Existing Entity tag
+      target_entity: Financial entity
+      assign_from_tag: Assign unassigned records
+      tag_backfill_result: "Assigned %{transactions} and %{receipts}. Existing tags were kept."
+      tag_backfill_transactions:
+        one: "%{count} transaction"
+        other: "%{count} transactions"
+      tag_backfill_receipts:
+        one: "%{count} unmatched receipt"
+        other: "%{count} unmatched receipts"
+      tag_backfill_more: More matching records remain. Run this again to continue.
     receipts:
       title: Receipt inbox
       description: Photograph or upload a receipt now. Confirmed details can match a transaction automatically; others stay in the inbox.
