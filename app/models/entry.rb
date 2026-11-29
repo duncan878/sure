@@ -902,7 +902,7 @@ class Entry < ApplicationRecord
     # the user may change (e.g. Current.annotatable_entries, Account.writable_by)
     # and pass only the fields that permission allows
     # (AccountShare::ANNOTATE_* for annotate-only shares), and must resolve
-    # category, merchant and tag IDs through the family.
+    # category, merchant, financial entity and tag IDs through the family.
     #
     # Tags are handled separately from other entryable attributes because they use
     # a join table (taggings) rather than a direct column. This means:
@@ -918,15 +918,16 @@ class Entry < ApplicationRecord
     # @param bulk_update_params [Hash] The parameters to update
     # @param update_tags [Boolean] Whether to update tags (default: false)
     def bulk_update!(bulk_update_params, update_tags: false)
+      transaction_attributes = bulk_update_params.slice(:category_id, :merchant_id).compact_blank
+      if bulk_update_params.key?(:financial_entity_id)
+        transaction_attributes[:financial_entity_id] = bulk_update_params[:financial_entity_id]
+      end
       bulk_attributes = {
         date: bulk_update_params[:date],
         notes: bulk_update_params[:notes],
         name: bulk_update_params[:name],
         reconciled_status: bulk_update_params[:reconciled_status],
-        entryable_attributes: {
-          category_id: bulk_update_params[:category_id],
-          merchant_id: bulk_update_params[:merchant_id]
-        }.compact_blank
+        entryable_attributes: transaction_attributes
       }.compact_blank
 
       tag_ids = Array.wrap(bulk_update_params[:tag_ids]).reject(&:blank?)
@@ -1012,12 +1013,12 @@ class Entry < ApplicationRecord
 
               if attrs[:entryable_attributes].present?
                 category_id = attrs[:entryable_attributes][:category_id]
-
-                if category_id.present? && entry.transaction.category_editable?
-                  attrs[:entryable_attributes] = { category_id: category_id }
-                else
-                  attrs.delete(:entryable_attributes)
+                allowed = {}
+                allowed[:category_id] = category_id if category_id.present? && entry.transaction.category_editable?
+                if attrs[:entryable_attributes].key?(:financial_entity_id)
+                  allowed[:financial_entity_id] = attrs[:entryable_attributes][:financial_entity_id]
                 end
+                allowed.empty? ? attrs.delete(:entryable_attributes) : attrs[:entryable_attributes] = allowed
               end
             end
 
