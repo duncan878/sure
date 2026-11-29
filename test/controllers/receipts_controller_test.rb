@@ -272,6 +272,27 @@ class ReceiptsControllerTest < ActionDispatch::IntegrationTest
     assert_equal BigDecimal("27.45"), receipt.recorded_amount
   end
 
+  test "editing receipt details can automatically match without matching on later note edits" do
+    entry = entries(:transaction)
+    entry.update!(name: "BUNNINGS WAREHOUSE", date: Date.new(2026, 7, 14),
+      amount: 27.45, currency: "AUD")
+    receipt = @user.family.receipts.create!(user: @user, name: "profile_image.png",
+      file: fixture_file_upload("profile_image.png", "image/png"))
+
+    patch receipt_path(receipt), params: { receipt: { notes: "Review later" } }
+    assert_nil receipt.reload.transaction_id
+
+    patch receipt_path(receipt), params: {
+      receipt: { name: "Bunnings Warehouse", purchased_on: "2026-07-12",
+        recorded_amount: "27.45", amount_currency: "AUD" }
+    }
+
+    assert_redirected_to receipts_path
+    assert_match(/matched automatically/, flash[:notice])
+    assert_equal entry.transaction, receipt.reload.matched_transaction
+    assert_equal "Review later", receipt.notes
+  end
+
   test "captures family tags and carries them onto a matched expense" do
     other_tag = users(:empty).family.tags.create!(name: "Other family")
     transaction = transactions(:one)

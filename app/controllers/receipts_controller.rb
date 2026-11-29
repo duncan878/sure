@@ -74,7 +74,10 @@ class ReceiptsController < ApplicationController
         :gst_shown_amount_aud, :deductible_use_percentage))
       tags = selected_tags if receipt_params.key?(:tag_ids)
       if receipt.update_details_and_activity_entity(attributes, user: Current.user, tags:)
-        return redirect_to receipts_return_path, notice: t("sure_family.receipts.details_saved"), status: :see_other
+        match_details_changed = receipt.saved_changes.keys.intersect?(%w[name purchased_on recorded_amount amount_currency])
+        auto_matched = match_details_changed && Receipt::AutoMatcher.call(receipt, entries: Current.annotatable_entries, user: Current.user)
+        notice = auto_matched ? "auto_matched" : "details_saved"
+        return redirect_to receipts_return_path, notice: t("sure_family.receipts.#{notice}"), status: :see_other
       end
       return redirect_to receipts_return_path, alert: receipt.errors.full_messages.to_sentence, status: :see_other
     end
