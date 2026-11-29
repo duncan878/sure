@@ -4,6 +4,7 @@ class Receipt::DetailsParser
   NAMED_DATE_PATTERN = /\b(\d{1,2})\s+([a-z]{3,9})[.,]?\s+(\d{2}|\d{4})\b/i
   AMOUNT_PATTERN = /\$?\s*(\d{1,3}(?:,\d{3})*|\d+)\.(\d{2})\b/
   TOTAL_LABEL = /\b(?:grand\s+total|total\s+(?:paid|due|amount)|amount\s+(?:paid|due)|total)\b/i
+  NON_PAYMENT_TOTAL_LABEL = /\bsubtotal\b|\btotal\s+(?:gst|tax|discount|savings|items)\b|\b(?:gst|tax)\s+total\b/i
   GENERIC_HEADING = /\b(?:tax\s+invoice|receipt|eftpos|subtotal|total|gst|abn|card|visa|mastercard|thank\s+you|date|time)\b/i
 
   def self.call(text)
@@ -52,7 +53,7 @@ class Receipt::DetailsParser
   def self.amount_from(lines)
     candidates = lines.filter_map do |line|
       next unless line.match?(TOTAL_LABEL)
-      next if line.match?(/\bsubtotal\b/i)
+      next if line.match?(NON_PAYMENT_TOTAL_LABEL)
 
       value = line.scan(AMOUNT_PATTERN).last
       BigDecimal("#{value[0].delete(',')}.#{value[1]}") if value

@@ -19,6 +19,13 @@ class Receipt::DetailsParserTest < ActiveSupport::TestCase
     assert_nil details[:gst]
   end
 
+  test "does not mistake tax or savings totals for the amount paid" do
+    details = Receipt::DetailsParser.call("SHOP\nTOTAL $13.20\nTOTAL GST $1.20\nTOTAL SAVINGS $2.00")
+
+    assert_equal BigDecimal("13.20"), details[:amount]
+    assert_equal BigDecimal("1.20"), details[:gst]
+  end
+
   test "does not suggest generic headings or contact details as a name" do
     details = Receipt::DetailsParser.call("TAX INVOICE\nwww.example.com\nABN 123456789\nDate 2026-11-28\nTOTAL $13.20")
 
