@@ -39,8 +39,16 @@
     <% end %>
   </section>
 
+  <% if @duplicate_of %>
+    <%= render DS::Alert.new(title: t("sure_family.receipts.duplicate_filter_title"), variant: :info) do %>
+      <p><%= t("sure_family.receipts.duplicate_filter_note") %></p>
+      <p><%= link_to t("sure_family.receipts.clear_duplicate_filter"), receipts_path, class: "underline" %></p>
+    <% end %>
+  <% end %>
+
   <%= form_with url: receipts_path, method: :get, class: "space-y-2" do %>
     <%= hidden_field_tag :transaction_query, @transaction_query if @transaction_query.present? %>
+    <%= hidden_field_tag :duplicate_of, @duplicate_of_id if @duplicate_of_id %>
     <%= label_tag :receipt_query, t("sure_family.receipts.search_receipts"), class: "block text-sm text-secondary" %>
     <div class="flex gap-2">
       <%= text_field_tag :receipt_query, @receipt_query,
@@ -69,6 +77,7 @@
     <h2 class="text-primary font-medium"><%= t("sure_family.receipts.inbox") %> (<%= @unmatched_pagy.count %>)</h2>
     <%= form_with url: receipts_path, method: :get, class: "space-y-2" do %>
       <%= hidden_field_tag :receipt_query, @receipt_query if @receipt_query.present? %>
+      <%= hidden_field_tag :duplicate_of, @duplicate_of_id if @duplicate_of_id %>
       <%= hidden_field_tag :entity_id, @entity_filter_id if @entity_filter_id.present? %>
       <%= hidden_field_tag :tag_id, @tag_filter_id if @tag_filter_id.present? %>
       <%= hidden_field_tag :financial_year, @financial_year if @financial_year %>

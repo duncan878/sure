@@ -8,6 +8,12 @@
     <p class="text-sm text-secondary"><%= t("sure_family.receipts.recorded_category", category: receipt.activity_category.name) %></p>
   <% end %>
   <%= render "receipts/tax_evidence_summary", receipt: receipt %>
+  <% if (duplicate_count = @duplicate_counts.fetch(receipt.id, 0)).positive? %>
+    <%= render DS::Alert.new(title: t("sure_family.receipts.possible_duplicate_upload", count: duplicate_count), variant: :warning) do %>
+      <p><%= t("sure_family.receipts.duplicate_file_note") %></p>
+      <p><%= link_to t("sure_family.receipts.review_duplicate_files"), receipts_path(duplicate_of: receipt.id), class: "underline" %></p>
+    <% end %>
+  <% end %>
   <p><%= link_to t("sure_family.receipts.open_file"), rails_blob_path(receipt.file, disposition: "inline"), target: "_blank", rel: "noopener", class: "text-sm text-primary underline" %></p>
   <% if receipt.notes.present? %><p class="text-sm text-secondary"><%= receipt.notes %></p><% end %>
   <% if receipt.extraction_status == "pending" %>

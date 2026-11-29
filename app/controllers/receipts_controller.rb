@@ -8,6 +8,8 @@ class ReceiptsController < ApplicationController
     @transaction_query = params[:transaction_query].to_s.strip.first(100)
     @entity_filter_id = params[:entity_id].to_s.presence
     @tag_filter_id = params[:tag_id].to_s.presence
+    @duplicate_of_id = params[:duplicate_of].to_s.presence
+    @duplicate_of = owned_receipts.with_attached_file.find_by(id: @duplicate_of_id) if @duplicate_of_id
     @financial_year = selected_financial_year if params[:financial_year].present?
     current_year = Date.current.month >= 7 ? Date.current.year : Date.current.year - 1
     years = ((current_year - 10)..(current_year + 1)).to_a
@@ -22,6 +24,9 @@ class ReceiptsController < ApplicationController
     per_page = safe_per_page(20)
     @unmatched_pagy, @unmatched_receipts = pagy(receipts.unmatched, limit: per_page, page_param: :unmatched_page)
     @matched_pagy, @matched_receipts = pagy(receipts.where.not(transaction_id: nil), limit: per_page, page_param: :matched_page)
+    @duplicate_counts = Receipt::PotentialDuplicates.counts_for(
+      receipts: @unmatched_receipts + @matched_receipts, visible_scope: owned_receipts
+    )
     matched_ids = @matched_receipts.map(&:id)
     @reconciled_receipt_ids = if matched_ids.empty?
       Set.new
@@ -123,6 +128,7 @@ class ReceiptsController < ApplicationController
 
     def searched_receipts
       scope = owned_receipts
+      scope = Receipt::PotentialDuplicates.same_file_as(scope:, receipt: @duplicate_of) if @duplicate_of_id
       if @entity_filter_id
         entity = Current.family.financial_entities.find_by(id: @entity_filter_id)
         scope = entity ? scope.for_activity_financial_entity(entity.id) : scope.none
@@ -155,6 +161,7 @@ class ReceiptsController < ApplicationController
         transaction_query: params[:transaction_query].to_s.strip.first(100).presence,
         entity_id: params[:entity_id].to_s.presence,
         tag_id: params[:tag_id].to_s.presence,
+        duplicate_of: params[:duplicate_of].to_s.presence,
         financial_year: params[:financial_year].present? ? selected_financial_year : nil,
         unmatched_page: params[:unmatched_page].to_i.positive? ? params[:unmatched_page].to_i : nil,
         matched_page: params[:matched_page].to_i.positive? ? params[:matched_page].to_i : nil,

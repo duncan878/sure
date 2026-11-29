@@ -15,6 +15,41 @@ class ReceiptsControllerTest < ActionDispatch::IntegrationTest
     assert_select "h2", text: /Unmatched receipts/
   end
 
+  test "flags matching uploaded files for review within the visible receipt scope" do
+    original = @user.family.receipts.create!(user: @user, name: "Workshop invoice",
+      file: fixture_file_upload("profile_image.png", "image/png"))
+    repeat = @user.family.receipts.create!(user: @user, name: "Second upload",
+      matched_transaction: transactions(:one), file: fixture_file_upload("profile_image.png", "image/png"))
+    @user.family.receipts.create!(user: @user, name: "Workshop invoice",
+      file: fixture_file_upload("square-placeholder.png", "image/png"))
+    other_user = users(:empty)
+    foreign = other_user.family.receipts.create!(user: other_user, name: "Private upload",
+      file: fixture_file_upload("profile_image.png", "image/png"))
+
+    get receipts_path
+
+    assert_response :success
+    assert_select "#unmatched-receipts article", text: /Possible duplicate upload: 1 other saved receipt/, count: 1
+    assert_select "#matched-receipts article", text: /Possible duplicate upload: 1 other saved receipt/, count: 1
+    assert_select "a[href='#{receipts_path(duplicate_of: original.id)}']", text: "Review matching receipts"
+
+    get receipts_path(duplicate_of: original.id)
+
+    assert_select "#unmatched-receipts article", count: 1
+    assert_select "#matched-receipts article", count: 1
+    assert_select "article", text: /Private upload/, count: 0
+    assert_select "a[href='#{receipts_path}']", text: "Show all receipts"
+
+    patch receipt_path(original), params: { receipt: { notes: "Checked" }, duplicate_of: original.id }
+    assert_redirected_to receipts_path(duplicate_of: original.id)
+    assert_equal "Checked", original.reload.notes
+    assert original.file.attached?
+    assert repeat.reload.file.attached?
+
+    get receipts_path(duplicate_of: foreign.id)
+    assert_select "article", count: 0
+  end
+
   test "classifies an unmatched receipt and carries its category to a later transaction" do
     category = @user.family.categories.create!(name: "Workshop supplies")
     replacement = @user.family.categories.create!(name: "Equipment")

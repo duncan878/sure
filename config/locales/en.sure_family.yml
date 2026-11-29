@@ -64,6 +64,14 @@ en:
       currency: Currency code
       recorded_total: "Recorded receipt total: %{currency} %{amount}"
       recorded_category: "Expense category: %{category}"
+      possible_duplicate_upload:
+        one: "Possible duplicate upload: 1 other saved receipt"
+        other: "Possible duplicate upload: %{count} other saved receipts"
+      duplicate_file_note: "These files have the same size and checksum. Review before creating another expense; nothing is removed automatically."
+      review_duplicate_files: Review matching receipts
+      duplicate_filter_title: Receipts with the same uploaded file
+      duplicate_filter_note: "Showing receipts with the same file size and checksum."
+      clear_duplicate_filter: Show all receipts
       gst_shown_amount_aud: GST printed (AUD)
       deductible_use_percentage: Estimated deductible use (%)
       tax_evidence_note: "For review only. These values do not calculate a GST credit or tax deduction."
