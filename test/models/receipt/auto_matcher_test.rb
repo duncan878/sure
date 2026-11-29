@@ -46,11 +46,23 @@ class Receipt::AutoMatcherTest < ActiveSupport::TestCase
     entry = create_transaction(account: @account, name: "Bunnings Warehouse", date: @date,
       amount: 27.45, currency: "USD")
     first = create_receipt
-    second = create_receipt
 
     assert Receipt::AutoMatcher.call(first, entries: annotatable_entries, user: @user)
+    second = create_receipt
     assert_not Receipt::AutoMatcher.call(second, entries: annotatable_entries, user: @user)
     assert_equal entry.transaction, first.reload.matched_transaction
+    assert_nil second.reload.transaction_id
+  end
+
+  test "leaves duplicate confirmed receipts for manual review" do
+    create_transaction(account: @account, name: "Bunnings Warehouse", date: @date,
+      amount: 27.45, currency: "USD")
+    first = create_receipt
+    second = create_receipt
+
+    assert_not Receipt::AutoMatcher.call(first, entries: annotatable_entries, user: @user)
+    assert_not Receipt::AutoMatcher.call(second, entries: annotatable_entries, user: @user)
+    assert_nil first.reload.transaction_id
     assert_nil second.reload.transaction_id
   end
 

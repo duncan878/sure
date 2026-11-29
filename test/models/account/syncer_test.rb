@@ -1,12 +1,28 @@
 require "test_helper"
 
 class Account::SyncerTest < ActiveSupport::TestCase
+  include ActiveJob::TestHelper
+
   test "post-sync auto matches only transfers touching the synced account" do
     account = accounts(:depository)
 
     account.family.expects(:auto_match_transfers!).with(account: account).once
 
     Account::Syncer.new(account).perform_post_sync
+  end
+
+  test "a completed account sync queues matching for confirmed inbox receipts" do
+    account = accounts(:depository)
+    user = users(:family_admin)
+    receipt = user.family.receipts.new(user:, name: "Bunnings Warehouse", purchased_on: Date.current,
+      recorded_amount: 27.45, amount_currency: "USD")
+    receipt.file.attach(io: StringIO.new("synthetic receipt bytes"), filename: "receipt.png", content_type: "image/png")
+    receipt.save!
+    account.syncs.create!(status: "completed", completed_at: Time.current)
+
+    assert_enqueued_with(job: ReconcileReceiptInboxJob, args: [ user.family ]) do
+      Account::Syncer.new(account).perform_post_sync
+    end
   end
 
   test "a cost basis method changed while the sync ran starts another sync once it completes" do

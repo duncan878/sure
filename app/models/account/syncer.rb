@@ -21,6 +21,10 @@ class Account::Syncer
   def perform_post_sync
     account.family.auto_match_transfers!(account: account)
     restate_if_cost_basis_method_changed
+    if account.syncs.ordered.first&.completed? &&
+        account.family.receipts.unmatched.where.not(purchased_on: nil).where.not(recorded_amount: nil).exists?
+      ReconcileReceiptInboxJob.perform_later(account.family)
+    end
   end
 
   private

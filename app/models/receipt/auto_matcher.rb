@@ -7,6 +7,7 @@ class Receipt::AutoMatcher
 
     name = normalized_name(receipt.name)
     return false if name.length < 5
+    return false if duplicate_unmatched_receipt?(receipt, name)
 
     candidates = entries.joins(:account)
       .merge(Entry.excluding_scheduled)
@@ -28,5 +29,14 @@ class Receipt::AutoMatcher
   def self.normalized_name(name)
     name.to_s.downcase.gsub(/[^[:alnum:]]+/, " ").squish
   end
-  private_class_method :normalized_name
+
+  def self.duplicate_unmatched_receipt?(receipt, name)
+    receipt.family.receipts.unmatched
+      .where(recorded_amount: receipt.recorded_amount, amount_currency: receipt.amount_currency)
+      .where(purchased_on: (receipt.purchased_on - MAX_POSTING_DELAY)..(receipt.purchased_on + MAX_POSTING_DELAY))
+      .where.not(id: receipt.id)
+      .pluck(:name)
+      .any? { |other_name| normalized_name(other_name) == name }
+  end
+  private_class_method :normalized_name, :duplicate_unmatched_receipt?
 end
