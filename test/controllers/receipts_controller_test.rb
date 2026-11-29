@@ -11,7 +11,48 @@ class ReceiptsControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
     assert_select "input[type=file][name='receipt[file]']"
     assert_select "form[action='#{receipts_path}'] input[name='receipt[tag_ids][]']"
+    assert_select "select[name='receipt[category_id]']"
     assert_select "h2", text: /Unmatched receipts/
+  end
+
+  test "classifies an unmatched receipt and carries its category to a later transaction" do
+    category = @user.family.categories.create!(name: "Workshop supplies")
+    replacement = @user.family.categories.create!(name: "Equipment")
+    post receipts_path, params: { receipt: {
+      name: "Workshop receipt", category_id: category.id,
+      file: fixture_file_upload("profile_image.png", "image/png")
+    } }
+    receipt = @user.family.receipts.find_by!(name: "Workshop receipt")
+
+    assert_redirected_to receipts_path
+    assert_equal category, receipt.category
+    get receipts_path
+    assert_select "#unmatched-receipts article", text: /Expense category: Workshop supplies/
+    assert_select "select[id='receipt_#{receipt.id}_category_id'] option[value='#{category.id}'][selected]"
+
+    transaction = transactions(:one)
+    patch receipt_path(receipt), params: { transaction_id: transaction.id }
+    assert_equal transaction, receipt.reload.matched_transaction
+    assert_equal category, transaction.reload.category
+    assert transaction.locked?(:category_id)
+
+    patch receipt_path(receipt), params: { receipt: { category_id: replacement.id } }
+    assert_equal replacement, receipt.reload.category
+    assert_equal replacement, transaction.reload.category
+  end
+
+  test "keeps a manually classified transaction unmatched when categories conflict" do
+    receipt_category = @user.family.categories.create!(name: "Workshop supplies")
+    receipt = @user.family.receipts.create!(user: @user, name: "Workshop receipt", category: receipt_category,
+      file: fixture_file_upload("profile_image.png", "image/png"))
+    transaction = transactions(:one)
+    transaction.lock_attr!(:category_id)
+
+    patch receipt_path(receipt), params: { transaction_id: transaction.id }
+
+    assert_redirected_to receipts_path
+    assert_nil receipt.reload.transaction_id
+    assert_equal categories(:food_and_drink), transaction.reload.category
   end
 
   test "searches only owned receipt names, notes, suggestions, and purchase dates" do
@@ -686,6 +727,11 @@ class ReceiptsControllerTest < ActionDispatch::IntegrationTest
     assert_nil receipt.reload.financial_entity_id
     assert_nil transaction.reload.financial_entity_id
     assert_equal "Credit card evidence", receipt.name
+
+    patch receipt_path(receipt), params: { receipt: { category_id: categories(:food_and_drink).id } }
+    assert_redirected_to receipts_path
+    assert_nil receipt.reload.category_id
+    assert_nil transaction.reload.category_id
   end
 
   test "rejects another family's entity when changing a receipt" do
@@ -700,6 +746,17 @@ class ReceiptsControllerTest < ActionDispatch::IntegrationTest
 
     assert_response :not_found
     assert_nil receipt.reload.financial_entity_id
+  end
+
+  test "rejects another family's category when changing a receipt" do
+    receipt = @user.family.receipts.create!(user: @user, name: "Private evidence",
+      file: fixture_file_upload("profile_image.png", "image/png"))
+    foreign_category = users(:empty).family.categories.create!(name: "Private category")
+
+    patch receipt_path(receipt), params: { receipt: { category_id: foreign_category.id } }
+
+    assert_response :not_found
+    assert_nil receipt.reload.category_id
   end
 
   test "preserves a removed member's receipt for family admin recovery" do

@@ -63,6 +63,7 @@ en:
       amount: Receipt total
       currency: Currency code
       recorded_total: "Recorded receipt total: %{currency} %{amount}"
+      recorded_category: "Expense category: %{category}"
       gst_shown_amount_aud: GST printed (AUD)
       deductible_use_percentage: Estimated deductible use (%)
       tax_evidence_note: "For review only. These values do not calculate a GST credit or tax deduction."
@@ -71,10 +72,11 @@ en:
       suggested_gst: "Suggested GST printed: AUD %{amount}. Check it against the receipt."
       save_details: Save receipt details
       details_saved: Receipt details saved.
-      matched_details_note: This choice controls the linked expense's entity when you can edit it. Use account default to clear the override. Receipt date and total edits do not change the transaction.
+      matched_details_note: Entity and category choices update the linked expense when you can edit it. Use account default to clear the entity override. Receipt date and total edits do not change the transaction.
       linked_expense_tags: "Expense tags: %{tags}. Change these from the transaction."
-      entity_update_not_allowed: You cannot change the linked transaction's entity from this account.
+      allocation_update_not_allowed: You cannot change the linked transaction's entity or category from this account.
       entity_match_conflict: This receipt and transaction have different entity allocations. Change one allocation before matching them.
+      category_match_conflict: This receipt and transaction have different manually assigned categories. Change one category before matching them.
       manual_expense_match_locked: Use Review bank match to move this receipt from its manual expense to an imported payment.
       create_manual_expense: Create manual expense
       manual_expense_title: Manual expense from receipt

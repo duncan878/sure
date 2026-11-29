@@ -685,6 +685,7 @@ class TransactionsController < ApplicationController
         notes: @source_receipt.notes
       )
       @entry.entryable.tag_ids = @source_receipt.tag_ids
+      @entry.entryable.category = @source_receipt.category
     end
 
     def receipt_from_params

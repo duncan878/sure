@@ -16,8 +16,8 @@ class ReceiptsController < ApplicationController
       [ t("sure_family.receipts.financial_year_option", start: year, end: year + 1), year ]
     end
     @return_query_params = receipts_return_params
-    receipts = searched_receipts.includes(:financial_entity, :tags,
-      { matched_transaction: [ :financial_entity, :tags, { entry: { account: :financial_entity } } ] },
+    receipts = searched_receipts.includes(:financial_entity, :category, :tags,
+      { matched_transaction: [ :financial_entity, :category, :tags, { entry: { account: :financial_entity } } ] },
       file_attachment: :blob).order(created_at: :desc)
     per_page = safe_per_page(20)
     @unmatched_pagy, @unmatched_receipts = pagy(receipts.unmatched, limit: per_page, page_param: :unmatched_page)
@@ -32,6 +32,7 @@ class ReceiptsController < ApplicationController
         .to_set
     end
     @entities = Current.family.financial_entities.order(:name)
+    @categories = Current.family.categories.alphabetically_by_hierarchy.load
     @tags = Current.family.tags.alphabetically.load
     @transactions = @transaction_query.present? ? matching_transactions.load : []
     @suggested_transactions = @unmatched_receipts.index_with do |receipt|
@@ -41,10 +42,11 @@ class ReceiptsController < ApplicationController
   end
 
   def create
-    receipt = Current.family.receipts.new(receipt_params.except(:financial_entity_id, :tag_ids))
+    receipt = Current.family.receipts.new(receipt_params.except(:financial_entity_id, :category_id, :tag_ids))
     receipt.user = Current.user
     receipt.name = receipt.file.filename.to_s if receipt.name.blank? && receipt.file.attached?
     receipt.financial_entity = selected_entity
+    receipt.category = selected_category
     receipt.tags = selected_tags if receipt_params.key?(:tag_ids)
     receipt.extraction_status = "pending"
     if receipt.save
@@ -70,10 +72,11 @@ class ReceiptsController < ApplicationController
 
       attributes = {}
       attributes[:financial_entity] = selected_entity if receipt_params.key?(:financial_entity_id)
+      attributes[:category] = selected_category if receipt_params.key?(:category_id)
       attributes.merge!(receipt_params.slice(:name, :purchased_on, :notes, :recorded_amount, :amount_currency,
         :gst_shown_amount_aud, :deductible_use_percentage))
       tags = selected_tags if receipt_params.key?(:tag_ids)
-      if receipt.update_details_and_activity_entity(attributes, user: Current.user, tags:)
+      if receipt.update_details_and_activity(attributes, user: Current.user, tags:)
         match_details_changed = receipt.saved_changes.keys.intersect?(%w[name purchased_on recorded_amount amount_currency])
         auto_matched = match_details_changed && Receipt::AutoMatcher.call(receipt, entries: Current.annotatable_entries, user: Current.user)
         notice = auto_matched ? "auto_matched" : "details_saved"
@@ -97,10 +100,12 @@ class ReceiptsController < ApplicationController
     end
     redirect_to receipts_return_path,
                 notice: t("sure_family.receipts.match_saved"), status: :see_other
-  rescue Receipt::ActivityEntityNotAuthorized
-    redirect_to receipts_return_path, alert: t("sure_family.receipts.entity_update_not_allowed"), status: :see_other
+  rescue Receipt::ActivityAllocationNotAuthorized
+    redirect_to receipts_return_path, alert: t("sure_family.receipts.allocation_update_not_allowed"), status: :see_other
   rescue Receipt::EntityConflict
     redirect_to receipts_return_path, alert: t("sure_family.receipts.entity_match_conflict"), status: :see_other
+  rescue Receipt::CategoryConflict
+    redirect_to receipts_return_path, alert: t("sure_family.receipts.category_match_conflict"), status: :see_other
   end
 
   def extract
@@ -158,7 +163,7 @@ class ReceiptsController < ApplicationController
     end
 
     def receipt_params
-      params.require(:receipt).permit(:name, :purchased_on, :notes, :financial_entity_id, :file, :recorded_amount,
+      params.require(:receipt).permit(:name, :purchased_on, :notes, :financial_entity_id, :category_id, :file, :recorded_amount,
         :amount_currency, :gst_shown_amount_aud, :deductible_use_percentage, tag_ids: [])
     end
 
@@ -169,6 +174,11 @@ class ReceiptsController < ApplicationController
     def selected_entity
       id = receipt_params[:financial_entity_id]
       Current.family.financial_entities.find(id) if id.present?
+    end
+
+    def selected_category
+      id = receipt_params[:category_id]
+      Current.family.categories.find(id) if id.present?
     end
 
     def matching_transactions

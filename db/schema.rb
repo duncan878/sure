@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_11_29_030000) do
+ActiveRecord::Schema[8.1].define(version: 2026_11_29_040000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pgcrypto"
@@ -408,6 +408,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_29_030000) do
     t.datetime "updated_at", null: false
     t.index ["family_id", "last_used_at"], name: "index_categories_on_family_id_and_last_used_at"
     t.index ["family_id", "name"], name: "index_categories_on_family_id_and_name", unique: true
+    t.index ["id", "family_id"], name: "index_categories_on_id_and_family_id", unique: true
   end
 
   create_table "categorization_comparisons", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
@@ -2135,6 +2136,8 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_29_030000) do
     t.decimal "gst_shown_amount_aud", precision: 19, scale: 4
     t.decimal "suggested_gst_amount_aud", precision: 19, scale: 4
     t.decimal "deductible_use_percentage", precision: 5, scale: 2
+    t.uuid "category_id"
+    t.index ["category_id"], name: "index_receipts_on_category_id"
     t.index ["family_id", "created_at"], name: "index_receipts_on_family_id_and_created_at"
     t.index ["family_id", "transaction_id"], name: "index_receipts_on_family_id_and_transaction_id"
     t.index ["family_id"], name: "index_receipts_on_family_id"
@@ -3360,6 +3363,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_29_030000) do
   add_foreign_key "questrade_accounts", "questrade_items"
   add_foreign_key "questrade_items", "families"
   add_foreign_key "receipts", "families"
+  add_foreign_key "receipts", "categories", column: ["category_id", "family_id"], primary_key: ["id", "family_id"]
   add_foreign_key "receipts", "financial_entities", column: ["financial_entity_id", "family_id"], primary_key: ["id", "family_id"]
   add_foreign_key "receipts", "transactions"
   add_foreign_key "receipts", "users", on_delete: :nullify

@@ -1,6 +1,29 @@
 require "test_helper"
 
 class ReceiptTest < ActiveSupport::TestCase
+  test "a receipt category must belong to its family" do
+    user = users(:family_admin)
+    foreign_category = users(:empty).family.categories.create!(name: "Private category")
+    receipt = user.family.receipts.new(user:, name: "Evidence", category: foreign_category)
+    receipt.file.attach(io: StringIO.new("receipt bytes"), filename: "receipt.png", content_type: "image/png")
+
+    assert_not receipt.valid?
+    assert receipt.errors[:category].present?
+  end
+
+  test "removing a category keeps the original receipt and file" do
+    user = users(:family_admin)
+    category = user.family.categories.create!(name: "Temporary category")
+    receipt = user.family.receipts.new(user:, name: "Evidence", category:)
+    receipt.file.attach(io: StringIO.new("receipt bytes"), filename: "receipt.png", content_type: "image/png")
+    receipt.save!
+
+    category.destroy!
+
+    assert_nil receipt.reload.category_id
+    assert_equal "receipt bytes", receipt.file.download
+  end
+
   test "a captured total needs a positive amount and supported currency" do
     user = users(:family_admin)
     receipt = user.family.receipts.new(user:, name: "Expense", recorded_amount: 12.50, amount_currency: "AUD")

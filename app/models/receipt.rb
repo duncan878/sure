@@ -1,7 +1,8 @@
 class Receipt < ApplicationRecord
   class AlreadyMatched < StandardError; end
-  class ActivityEntityNotAuthorized < StandardError; end
+  class ActivityAllocationNotAuthorized < StandardError; end
   class EntityConflict < StandardError; end
+  class CategoryConflict < StandardError; end
 
   MAX_FILE_SIZE = 10.megabytes
   ALLOWED_CONTENT_TYPES = Transaction::ALLOWED_CONTENT_TYPES
@@ -9,6 +10,7 @@ class Receipt < ApplicationRecord
   belongs_to :family
   belongs_to :user, optional: true
   belongs_to :financial_entity, optional: true
+  belongs_to :category, optional: true
   belongs_to :matched_transaction, class_name: "Transaction", foreign_key: :transaction_id, optional: true, inverse_of: :receipts
   has_many :taggings, as: :taggable, dependent: :destroy
   has_many :tags, through: :taggings
@@ -58,6 +60,14 @@ class Receipt < ApplicationRecord
 
   def activity_financial_entity
     matched_transaction ? matched_transaction.effective_financial_entity : financial_entity
+  end
+
+  def activity_category
+    matched_transaction ? matched_transaction.category : category
+  end
+
+  def activity_category_id
+    matched_transaction ? matched_transaction.category_id : category_id
   end
 
   def activity_financial_entity_override_id
@@ -124,15 +134,17 @@ class Receipt < ApplicationRecord
     end
   end
 
-  def update_details_and_activity_entity(attributes, user:, tags: nil)
+  def update_details_and_activity(attributes, user:, tags: nil)
     with_lock do
-      transaction = matched_transaction if attributes.key?(:financial_entity)
+      transaction = matched_transaction if attributes.key?(:financial_entity) || attributes.key?(:category)
       transaction.lock! if transaction
-      activity_entity_changed = transaction && attributes[:financial_entity]&.id != transaction.financial_entity_id
-      if activity_entity_changed
+      activity_entity_changed = transaction && attributes.key?(:financial_entity) &&
+        attributes[:financial_entity]&.id != transaction.financial_entity_id
+      activity_category_changed = transaction && attributes.key?(:category) && attributes[:category]&.id != transaction.category_id
+      if activity_entity_changed || activity_category_changed
         account = transaction.entry&.account
         unless user.family_id == family_id && account && AccountPolicy.new(user, account).permits?(:annotate)
-          raise ActivityEntityNotAuthorized
+          raise ActivityAllocationNotAuthorized
         end
       end
 
@@ -142,6 +154,10 @@ class Receipt < ApplicationRecord
         if activity_entity_changed
           transaction.update!(financial_entity: financial_entity)
           transaction.lock_attr!(:financial_entity_id)
+        end
+        if activity_category_changed
+          transaction.update!(category: category)
+          transaction.lock_attr!(:category_id)
         end
       end
       saved
@@ -156,15 +172,22 @@ class Receipt < ApplicationRecord
       account = transaction.entry&.account
       unless user.family_id == family_id && account&.family_id == family_id &&
           AccountPolicy.new(user, account).permits?(:annotate)
-        raise ActivityEntityNotAuthorized
+        raise ActivityAllocationNotAuthorized
       end
       if financial_entity && transaction.financial_entity && financial_entity_id != transaction.financial_entity_id
         raise EntityConflict
+      end
+      if category && transaction.category_id && category_id != transaction.category_id && transaction.locked?(:category_id)
+        raise CategoryConflict
       end
 
       if financial_entity && !transaction.financial_entity
         transaction.update!(financial_entity: financial_entity)
         transaction.lock_attr!(:financial_entity_id)
+      end
+      if category
+        transaction.update!(category: category) if transaction.category_id != category_id
+        transaction.lock_attr!(:category_id)
       end
       new_tags = family.tags.where(id: tag_ids).where.not(id: transaction.tag_ids).to_a
       if new_tags.any?
@@ -207,6 +230,7 @@ class Receipt < ApplicationRecord
     def associations_belong_to_family
       errors.add(:user, :invalid) if user && user.family_id != family_id
       errors.add(:financial_entity, :invalid) if financial_entity && financial_entity.family_id != family_id
+      errors.add(:category, :invalid) if category && category.family_id != family_id
       return unless matched_transaction
 
       errors.add(:matched_transaction, :invalid) if matched_transaction.entry&.account&.family_id != family_id

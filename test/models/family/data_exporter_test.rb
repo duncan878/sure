@@ -227,7 +227,7 @@ class Family::DataExporterTest < ActiveSupport::TestCase
       currency: "AUD", entryable: Transaction.new
     ).transaction
     receipt = @family.receipts.new(
-      user: users(:family_admin), matched_transaction: transaction, name: "=BUNNINGS",
+      user: users(:family_admin), matched_transaction: transaction, category: @category, name: "=BUNNINGS",
       purchased_on: Date.new(2026, 7, 12), recorded_amount: 42.35, amount_currency: "AUD",
       gst_shown_amount_aud: 3.85, deductible_use_percentage: 75, notes: "@review"
     )
@@ -236,7 +236,7 @@ class Family::DataExporterTest < ActiveSupport::TestCase
     receipt.tags << @tag
 
     pending = @family.receipts.new(
-      user: users(:family_admin), financial_entity: activity, name: "Unmatched receipt",
+      user: users(:family_admin), financial_entity: activity, category: @category, name: "Unmatched receipt",
       suggested_purchased_on: Date.new(2026, 8, 2), suggested_amount: 10,
       suggested_gst_amount_aud: 0.90
     )
@@ -256,6 +256,11 @@ class Family::DataExporterTest < ActiveSupport::TestCase
       assert_equal "2026-07-12", row["purchased_on"]
       assert_equal "2026", row["financial_year_start"]
       assert_equal "BallCraft", row["activity_entity"]
+      assert_equal "Test Category", row["receipt_category"]
+      assert_equal "", row["activity_category"]
+      pending_row = rows.find { |item| item["receipt_id"] == pending.id }
+      assert_equal "Test Category", pending_row["receipt_category"]
+      assert_equal "Test Category", pending_row["activity_category"]
       assert_equal "Personal card", row["payment_account"]
       assert_equal "Duncan", row["payment_account_owner_entity"]
       assert_equal transaction.id, row["linked_transaction_id"]

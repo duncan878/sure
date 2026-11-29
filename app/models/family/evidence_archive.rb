@@ -24,7 +24,7 @@ class Family::EvidenceArchive
   end
 
   def write_to(zipfile)
-    receipts = @family.receipts.includes(:tags).with_attached_file.find_each.map do |receipt|
+    receipts = @family.receipts.includes(:tags, :category).with_attached_file.find_each.map do |receipt|
       raise Error, "Receipt #{receipt.id} has no file" unless receipt.file.attached?
 
       bytes = receipt.file.download
@@ -37,6 +37,7 @@ class Family::EvidenceArchive
         id: receipt.id,
         user_id: receipt.user_id,
         financial_entity_id: receipt.financial_entity_id,
+        category_name: receipt.category&.name,
         transaction_id: receipt.transaction_id,
         name: receipt.name,
         purchased_on: receipt.purchased_on,
@@ -105,7 +106,7 @@ class Family::EvidenceArchive
     end
 
     manifest = {
-      version: 6,
+      version: 7,
       source_family_id: @family.id,
       financial_entities: @family.financial_entities.order(:id).map { |entity| entity.as_json(only: %w[id name kind]) },
       tags: @family.tags.order(:id).map { |tag| tag.as_json(only: %w[id name color]) },
@@ -212,7 +213,7 @@ class Family::EvidenceArchive
     end
 
     def validate_manifest!(manifest)
-      raise Error, "Unsupported evidence archive" unless manifest.is_a?(Hash) && [ 1, 2, 3, 4, 5, 6 ].include?(manifest["version"])
+      raise Error, "Unsupported evidence archive" unless manifest.is_a?(Hash) && (1..7).cover?(manifest["version"])
       validate_uuid!(manifest["source_family_id"])
 
       %w[financial_entities account_assignments transaction_assignments receipts].each do |key|
@@ -268,6 +269,12 @@ class Family::EvidenceArchive
         validate_uuid!(receipt["transaction_id"]) if receipt["transaction_id"].present?
         if receipt["financial_entity_id"].present? && !entity_ids.include?(receipt["financial_entity_id"])
           raise Error, "Unknown financial entity on receipt"
+        end
+        if manifest["version"] >= 7 && (!receipt.key?("category_name") ||
+            !(receipt["category_name"].nil? ||
+              (receipt["category_name"].is_a?(String) && receipt["category_name"].length.between?(1, 255) &&
+                DatabaseTextValidator.acceptable?(receipt["category_name"]))))
+          raise Error, "Invalid receipt category"
         end
         unless receipt["name"].is_a?(String) && receipt["name"].present? && receipt["filename"].is_a?(String) && receipt["filename"].present?
           raise Error, "Invalid receipt name or filename"
@@ -516,7 +523,11 @@ class Family::EvidenceArchive
     end
 
     def import_receipts(zipfile, receipts, entity_map, tag_map, version, fallback_user, summary)
+      categories_by_name = {}
       receipts.each do |data|
+        category = if version >= 7 && data["category_name"].present?
+          categories_by_name[data["category_name"]] ||= @family.categories.find_or_create_by!(name: data["category_name"])
+        end
         existing = Receipt.find_by(id: data.fetch("id"))
         if existing
           unless existing.family_id == @family.id && existing.file.attached? && Digest::SHA256.hexdigest(existing.file.download) == data.fetch("sha256")
@@ -536,6 +547,10 @@ class Family::EvidenceArchive
                    existing.tag_ids.sort == expected_tags
               raise Error, "Receipt tax evidence or tags conflict with target"
             end
+          end
+          if version >= 7 && category
+            raise Error, "Receipt category conflicts with target" if existing.category_id && existing.category_id != category.id
+            existing.update!(category: category) if existing.category_id.nil?
           end
           if data["transaction_id"].present?
             expected_transaction = target_record(:transactions, "Transaction", data["transaction_id"])
@@ -560,6 +575,7 @@ class Family::EvidenceArchive
           id: data.fetch("id"),
           user: original_user || fallback_user,
           financial_entity: entity_map[data["financial_entity_id"]],
+          category: category,
           matched_transaction: transaction,
           name: data.fetch("name"),
           purchased_on: data["purchased_on"],

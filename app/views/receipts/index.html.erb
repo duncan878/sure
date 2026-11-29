@@ -22,6 +22,7 @@
             <%= form.date_field :purchased_on, class: "w-full rounded-lg border border-secondary bg-container text-primary p-2" %>
           </div>
           <%= render "receipts/total_fields", form: form, amount_value: nil, currency_value: "AUD", suggested_amount: nil %>
+          <%= render "receipts/category_field", form: form, selected_id: nil, field_id: "new_receipt_category_id" %>
           <%= render "receipts/tax_evidence_fields", form: form, receipt: nil %>
           <div>
             <%= form.label :financial_entity_id, t("sure_family.entities.title"), class: "block text-sm text-secondary" %>

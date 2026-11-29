@@ -4,7 +4,7 @@ Sure's normal family export ZIP includes `evidence/manifest.json` and original
 receipt, transaction attachment, account statement and locally retained family
 document files under `evidence/`. The manifest carries financial entities,
 account ownership, account activity defaults, transaction assignments, receipt
-notes, dates and source links.
+categories, notes, dates and source links.
 The ZIP also includes `receipts.csv` and `entity_transactions.csv` for review.
 The latter shows payment account ownership, activity entity, July–June financial
 year and paths to original evidence. Sure's `transactions.csv` remains in its

@@ -102,6 +102,19 @@ class Receipt::AutoMatcherTest < ActiveSupport::TestCase
     assert_equal household, entry.transaction.reload.financial_entity
   end
 
+  test "leaves a manually classified transaction and conflicting receipt in the inbox" do
+    entry = create_transaction(account: @account, name: "Bunnings Warehouse", date: @date,
+      amount: 27.45, currency: "USD")
+    entry.transaction.update!(category: categories(:food_and_drink))
+    entry.transaction.lock_attr!(:category_id)
+    receipt = create_receipt
+    receipt.update!(category: categories(:income))
+
+    assert_not Receipt::AutoMatcher.call(receipt, entries: annotatable_entries, user: @user)
+    assert_nil receipt.reload.transaction_id
+    assert_equal categories(:food_and_drink), entry.transaction.reload.category
+  end
+
   test "does not link excluded entries or expenses already created from a receipt" do
     entry = create_transaction(account: @account, name: "Bunnings Warehouse", date: @date,
       amount: 27.45, currency: "USD")

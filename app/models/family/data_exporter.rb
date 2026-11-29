@@ -5,7 +5,7 @@ class Family::DataExporter
   EXPORT_VERSION = 2
   TRANSACTIONS_CSV_HEADERS = [ "date", "account_name", "amount", "name", "category", "tags", "notes", "currency" ].freeze
   RECEIPTS_CSV_HEADERS = %w[
-    receipt_id status name purchased_on suggested_purchased_on financial_year_start activity_entity
+    receipt_id status name purchased_on suggested_purchased_on financial_year_start activity_entity receipt_category activity_category
     payment_account payment_account_owner_entity linked_transaction_id recorded_total currency
     suggested_total gst_printed_aud suggested_gst_aud estimated_deductible_use_percent tags notes evidence_path
   ].freeze
@@ -150,8 +150,8 @@ class Family::DataExporter
       generate_sanitized_csv do |csv|
         csv << RECEIPTS_CSV_HEADERS
 
-        @family.receipts.includes(:tags, :financial_entity,
-          matched_transaction: [ :financial_entity, { entry: { account: [ :financial_entity, :owner_financial_entity ] } } ])
+        @family.receipts.includes(:tags, :financial_entity, :category,
+          matched_transaction: [ :financial_entity, :category, { entry: { account: [ :financial_entity, :owner_financial_entity ] } } ])
           .find_each do |receipt|
             transaction = receipt.matched_transaction
             account = transaction&.entry&.account
@@ -164,6 +164,8 @@ class Family::DataExporter
               receipt.suggested_purchased_on&.iso8601,
               receipt.financial_year_start,
               receipt.activity_financial_entity&.name,
+              receipt.category&.name,
+              receipt.activity_category&.name,
               account&.name,
               account&.owner_financial_entity&.name,
               transaction&.id,
