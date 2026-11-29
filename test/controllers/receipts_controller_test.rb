@@ -340,6 +340,12 @@ class ReceiptsControllerTest < ActionDispatch::IntegrationTest
     )
     original_bytes = receipt.file.download
 
+    get receipts_path
+    assert_response :success
+    assert_select "#unmatched-receipts article", text: /Suggested purchase date: 2026-07-05/
+    assert_select "#unmatched-receipts article", text: /Suggested receipt total: 27.45/
+    assert_select "#unmatched-receipts article", text: /Suggested GST printed: AUD 2.50/
+
     patch receipt_path(receipt), params: { receipt: { financial_entity_id: "" } }
     assert_nil receipt.reload.recorded_amount
     assert_nil receipt.gst_shown_amount_aud
@@ -354,6 +360,14 @@ class ReceiptsControllerTest < ActionDispatch::IntegrationTest
     assert_equal "AUD", receipt.amount_currency
     assert_equal BigDecimal("2.50"), receipt.gst_shown_amount_aud
     assert_equal original_bytes, receipt.file.download
+
+    get receipts_path
+    assert_response :success
+    assert_select "#unmatched-receipts article", text: /Suggested name:/, count: 0
+    assert_select "#unmatched-receipts article", text: /Suggested purchase date:/, count: 0
+    assert_select "#unmatched-receipts article", text: /Suggested receipt total:/, count: 0
+    assert_select "#unmatched-receipts article", text: /Suggested GST:/, count: 0
+    assert_select "#unmatched-receipts article form button", text: /Confirm suggested details/, count: 0
   end
 
   test "accepting OCR details does not replace a custom receipt name" do

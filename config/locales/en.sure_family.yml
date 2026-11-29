@@ -122,7 +122,8 @@ en:
       no_matching_transactions: No matching transactions found. Your receipt stays in the inbox.
       extraction_pending: Reading receipt locally…
       suggested_name: "Suggested name: %{name}. Check it against the receipt."
-      extraction_suggestion: "Suggested purchase date: %{date} · Receipt total: %{amount}. Check the date, total, and currency against the receipt."
+      suggested_date: "Suggested purchase date: %{date}. Check it against the receipt."
+      suggested_total: "Suggested receipt total: %{amount}. Check the amount and currency against the receipt."
       use_suggestions: "Confirm suggested details as %{currency}"
       extraction_empty: No receipt details found. You can still enter details and match manually.
       extraction_failed: Text could not be read. Your original receipt is safe.

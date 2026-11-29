@@ -10,13 +10,16 @@
   <% if receipt.extraction_status == "pending" %>
     <p class="text-sm text-secondary"><%= t("sure_family.receipts.extraction_pending") %></p>
   <% elsif receipt.extraction_status == "complete" %>
-    <% if receipt.suggested_name.present? %>
+    <% if receipt.suggested_name_available? %>
       <p class="text-sm text-secondary"><%= t("sure_family.receipts.suggested_name", name: receipt.suggested_name) %></p>
     <% end %>
-    <% if receipt.suggested_purchased_on || receipt.suggested_amount %>
-      <p class="text-sm text-secondary"><%= t("sure_family.receipts.extraction_suggestion", date: receipt.suggested_purchased_on || "–", amount: receipt.suggested_amount ? number_to_currency(receipt.suggested_amount, unit: "", precision: 2).strip : "–") %></p>
+    <% if receipt.purchased_on.nil? && receipt.suggested_purchased_on.present? %>
+      <p class="text-sm text-secondary"><%= t("sure_family.receipts.suggested_date", date: receipt.suggested_purchased_on) %></p>
     <% end %>
-    <% if receipt.suggested_gst_amount_aud %>
+    <% if receipt.recorded_amount.nil? && receipt.suggested_amount.present? %>
+      <p class="text-sm text-secondary"><%= t("sure_family.receipts.suggested_total", amount: number_to_currency(receipt.suggested_amount, unit: "", precision: 2).strip) %></p>
+    <% end %>
+    <% if receipt.gst_shown_amount_aud.nil? && receipt.suggested_gst_amount_aud.present? %>
       <p class="text-sm text-secondary"><%= t("sure_family.receipts.suggested_gst", amount: number_to_currency(receipt.suggested_gst_amount_aud, unit: "", precision: 2).strip) %></p>
     <% end %>
     <% if receipt.unconfirmed_extraction_suggestions? %>
