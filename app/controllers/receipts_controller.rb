@@ -67,7 +67,8 @@ class ReceiptsController < ApplicationController
 
       attributes = {}
       attributes[:financial_entity] = selected_entity if receipt_params.key?(:financial_entity_id)
-      attributes.merge!(receipt_params.slice(:name, :purchased_on, :notes, :recorded_amount, :amount_currency))
+      attributes.merge!(receipt_params.slice(:name, :purchased_on, :notes, :recorded_amount, :amount_currency,
+        :gst_shown_amount_aud, :deductible_use_percentage))
       tags = selected_tags if receipt_params.key?(:tag_ids)
       if receipt.update_details_and_activity_entity(attributes, user: Current.user, tags:)
         return redirect_to receipts_return_path, notice: t("sure_family.receipts.details_saved"), status: :see_other
@@ -152,7 +153,8 @@ class ReceiptsController < ApplicationController
     end
 
     def receipt_params
-      params.require(:receipt).permit(:name, :purchased_on, :notes, :financial_entity_id, :file, :recorded_amount, :amount_currency, tag_ids: [])
+      params.require(:receipt).permit(:name, :purchased_on, :notes, :financial_entity_id, :file, :recorded_amount,
+        :amount_currency, :gst_shown_amount_aud, :deductible_use_percentage, tag_ids: [])
     end
 
     def selected_tags

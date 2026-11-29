@@ -195,6 +195,7 @@
       <%= render "transactions/attachments", transaction: @entry.transaction, can_upload: can_annotate_entry?, can_delete: can_edit_entry? %>
       <% @entry.transaction.receipts.where(user: Current.user).with_attached_file.each do |receipt| %>
         <p class="text-sm text-primary"><%= link_to receipt.name, rails_blob_path(receipt.file, disposition: "inline"), target: "_blank", rel: "noopener" %></p>
+        <%= render "receipts/tax_evidence_summary", receipt: receipt %>
       <% end %>
     <% end %>
     <% dialog.with_section(title: t("sure_family.entities.title")) do %>

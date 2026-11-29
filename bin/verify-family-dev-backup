@@ -42,6 +42,20 @@ if [ "$migrations" != "$(printf '20261128000000\n20261128000001\n20261128010000\
   exit 1
 fi
 
+tax_migration=$(docker compose -f "$compose" exec -T db psql -U sure_dev -d "$restore_db" -Atc \
+  "SELECT version FROM schema_migrations WHERE version='20261129030000'")
+tax_columns=$(docker compose -f "$compose" exec -T db psql -U sure_dev -d "$restore_db" -Atc \
+  "SELECT column_name FROM information_schema.columns WHERE table_name='receipts' AND column_name IN ('deductible_use_percentage', 'gst_shown_amount_aud', 'suggested_gst_amount_aud') ORDER BY column_name")
+if [ "$tax_migration" = "20261129030000" ]; then
+  if [ "$tax_columns" != "$(printf 'deductible_use_percentage\ngst_shown_amount_aud\nsuggested_gst_amount_aud')" ]; then
+    echo "Restored database is missing receipt tax evidence columns" >&2
+    exit 1
+  fi
+elif [ -n "$tax_migration" ] || [ -n "$tax_columns" ]; then
+  echo "Restored database has incomplete receipt tax evidence migration" >&2
+  exit 1
+fi
+
 tar -xzf "$backup_dir/storage.tar.gz" -C "$restore_storage"
 
 docker compose -f "$compose" exec -T db psql -U sure_dev -d "$restore_db" -At -F '|' -c \

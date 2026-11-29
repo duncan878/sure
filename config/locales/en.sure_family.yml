@@ -61,6 +61,12 @@ en:
       amount: Receipt total
       currency: Currency code
       recorded_total: "Recorded receipt total: %{currency} %{amount}"
+      gst_shown_amount_aud: GST printed (AUD)
+      deductible_use_percentage: Estimated deductible use (%)
+      tax_evidence_note: "For review only. These values do not calculate a GST credit or tax deduction."
+      recorded_gst: "GST printed: AUD %{amount}"
+      recorded_deductible_use: "Estimated deductible use: %{percentage}%"
+      suggested_gst: "Suggested GST printed: AUD %{amount}. Check it against the receipt."
       save_details: Save receipt details
       details_saved: Receipt details saved.
       matched_details_note: This choice controls the linked expense's entity when you can edit it. Use account default to clear the override. Receipt date and total edits do not change the transaction.

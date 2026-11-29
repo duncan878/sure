@@ -11,6 +11,7 @@ class Receipt::BankReconciliationTest < ActiveSupport::TestCase
       @receipt = @family.receipts.create!(
         user: @user, name: "Workshop supplies", purchased_on: Date.new(2026, 7, 8),
         recorded_amount: BigDecimal("42.35"), amount_currency: "USD", notes: "Project supplies",
+        gst_shown_amount_aud: BigDecimal("3.85"), deductible_use_percentage: 75,
         financial_entity: @entity, tags: [ tags(:two) ],
         file: { io: file, filename: "receipt.png", content_type: "image/png" }
       )
@@ -42,6 +43,8 @@ class Receipt::BankReconciliationTest < ActiveSupport::TestCase
 
     assert_equal @bank_entry.transaction, @receipt.reload.matched_transaction
     assert_equal original_bytes, @receipt.file.download
+    assert_equal BigDecimal("3.85"), @receipt.gst_shown_amount_aud
+    assert_equal BigDecimal("75"), @receipt.deductible_use_percentage
     assert_equal @entity, @bank_entry.transaction.reload.financial_entity
     assert_equal categories(:food_and_drink), @bank_entry.transaction.category
     assert_includes @bank_entry.transaction.tags, tags(:one)

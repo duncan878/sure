@@ -18,7 +18,10 @@ class Receipt < ApplicationRecord
 
   validates :name, presence: true
   validates :recorded_amount, numericality: { greater_than: 0, less_than: 1_000_000_000_000 }, allow_nil: true
+  validates :gst_shown_amount_aud, numericality: { greater_than_or_equal_to: 0, less_than: 1_000_000_000_000 }, allow_nil: true
+  validates :deductible_use_percentage, numericality: { greater_than_or_equal_to: 0, less_than_or_equal_to: 100 }, allow_nil: true
   validate :amount_currency_is_supported
+  validate :gst_does_not_exceed_aud_total
   validate :file_is_present_and_supported
   validate :associations_belong_to_family
   validate :tags_belong_to_family
@@ -68,14 +71,16 @@ class Receipt < ApplicationRecord
 
   def unconfirmed_extraction_suggestions?
     suggested_name_available? || (purchased_on.nil? && suggested_purchased_on.present?) ||
-      (recorded_amount.nil? && suggested_amount.present?)
+      (recorded_amount.nil? && suggested_amount.present?) ||
+      (gst_shown_amount_aud.nil? && suggested_gst_amount_aud.present?)
   end
 
   def accept_extraction_suggestions
     update(
       name: suggested_name_available? ? suggested_name : name,
       purchased_on: purchased_on || suggested_purchased_on,
-      recorded_amount: recorded_amount || suggested_amount
+      recorded_amount: recorded_amount || suggested_amount,
+      gst_shown_amount_aud: gst_shown_amount_aud || suggested_gst_amount_aud
     )
   end
 
@@ -161,6 +166,12 @@ class Receipt < ApplicationRecord
       errors.add(:amount_currency, :invalid) unless Money::Currency.new(amount_currency).iso_code == amount_currency
     rescue Money::Currency::UnknownCurrencyError, ArgumentError
       errors.add(:amount_currency, :invalid)
+    end
+
+    def gst_does_not_exceed_aud_total
+      return unless gst_shown_amount_aud && recorded_amount && amount_currency == "AUD"
+
+      errors.add(:gst_shown_amount_aud, :less_than_or_equal_to, count: recorded_amount) if gst_shown_amount_aud > recorded_amount
     end
 
     def file_is_present_and_supported

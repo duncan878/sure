@@ -1,0 +1,7 @@
+<%# locals: (receipt:) %>
+<% if receipt.gst_shown_amount_aud %>
+  <p class="text-sm text-secondary"><%= t("sure_family.receipts.recorded_gst", amount: number_to_currency(receipt.gst_shown_amount_aud, unit: "", precision: 2).strip) %></p>
+<% end %>
+<% if receipt.deductible_use_percentage %>
+  <p class="text-sm text-secondary"><%= t("sure_family.receipts.recorded_deductible_use", percentage: number_with_precision(receipt.deductible_use_percentage, precision: 2, strip_insignificant_zeros: true)) %></p>
+<% end %>

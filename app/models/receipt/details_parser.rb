@@ -6,7 +6,8 @@ class Receipt::DetailsParser
 
   def self.call(text)
     lines = text.to_s.lines.map(&:strip).reject(&:blank?)
-    { name: name_from(lines), date: date_from(lines), amount: amount_from(lines) }
+    amount = amount_from(lines)
+    { name: name_from(lines), date: date_from(lines), amount:, gst: gst_from(lines, total: amount) }
   end
 
   def self.name_from(lines)
@@ -38,5 +39,17 @@ class Receipt::DetailsParser
     end
     candidates.last
   end
-  private_class_method :name_from, :date_from, :amount_from
+
+  def self.gst_from(lines, total:)
+    candidates = lines.filter_map do |line|
+      next unless line.match?(/\bgst\b/i)
+      next if line.match?(/\bgst[- ]free\b|\b(?:includes?|including)\s+gst\b|\bgst\s+included\b/i)
+
+      value = line.gsub(/\d+(?:\.\d+)?\s*%/, "").scan(AMOUNT_PATTERN).last
+      BigDecimal("#{value[0].delete(',')}.#{value[1]}") if value
+    end
+    amount = candidates.last
+    amount if amount && (!total || amount <= total)
+  end
+  private_class_method :name_from, :date_from, :amount_from, :gst_from
 end

@@ -1,0 +1,12 @@
+<%# locals: (form:, receipt:) %>
+<div class="grid grid-cols-2 gap-2">
+  <div>
+    <%= form.label :gst_shown_amount_aud, t("sure_family.receipts.gst_shown_amount_aud"), class: "block text-sm text-secondary" %>
+    <%= form.number_field :gst_shown_amount_aud, min: "0", step: "0.01", inputmode: "decimal", value: receipt&.gst_shown_amount_aud, placeholder: receipt&.suggested_gst_amount_aud&.to_s("F"), class: "w-full rounded-lg border border-secondary bg-container text-primary p-2" %>
+  </div>
+  <div>
+    <%= form.label :deductible_use_percentage, t("sure_family.receipts.deductible_use_percentage"), class: "block text-sm text-secondary" %>
+    <%= form.number_field :deductible_use_percentage, min: "0", max: "100", step: "0.01", inputmode: "decimal", value: receipt&.deductible_use_percentage, class: "w-full rounded-lg border border-secondary bg-container text-primary p-2" %>
+  </div>
+</div>
+<p class="text-sm text-secondary"><%= t("sure_family.receipts.tax_evidence_note") %></p>

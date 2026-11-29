@@ -202,6 +202,8 @@ class ReceiptsControllerTest < ActionDispatch::IntegrationTest
           purchased_on: Date.current,
           recorded_amount: "42.35",
           amount_currency: "AUD",
+          gst_shown_amount_aud: "3.85",
+          deductible_use_percentage: "75",
           file: fixture_file_upload("profile_image.png", "image/png")
         }
       }
@@ -214,6 +216,8 @@ class ReceiptsControllerTest < ActionDispatch::IntegrationTest
     assert_nil receipt.transaction_id
     assert_equal BigDecimal("42.35"), receipt.recorded_amount
     assert_equal "AUD", receipt.amount_currency
+    assert_equal BigDecimal("3.85"), receipt.gst_shown_amount_aud
+    assert_equal BigDecimal("75"), receipt.deductible_use_percentage
 
     get receipts_path
     assert_select "a[href=?]", new_transaction_path(receipt_id: receipt.id), text: /Create manual expense/
@@ -273,6 +277,35 @@ class ReceiptsControllerTest < ActionDispatch::IntegrationTest
     assert_nil receipt.recorded_amount
   end
 
+  test "edits review-only tax evidence after matching without changing the expense amount" do
+    transaction = transactions(:one)
+    receipt = @user.family.receipts.create!(
+      user: @user, name: "Office supplies", matched_transaction: transaction,
+      recorded_amount: 110, amount_currency: "AUD",
+      file: fixture_file_upload("profile_image.png", "image/png")
+    )
+    original_file = receipt.file.download
+    original_amount = transaction.entry.amount
+
+    patch receipt_path(receipt), params: {
+      receipt: { gst_shown_amount_aud: "10.00", deductible_use_percentage: "80" }
+    }
+
+    assert_redirected_to receipts_path
+    assert_equal BigDecimal("10"), receipt.reload.gst_shown_amount_aud
+    assert_equal BigDecimal("80"), receipt.deductible_use_percentage
+    assert_equal original_file, receipt.file.download
+    assert_equal original_amount, transaction.entry.reload.amount
+
+    patch receipt_path(receipt), params: {
+      receipt: { gst_shown_amount_aud: "120", deductible_use_percentage: "105" }
+    }
+    assert_redirected_to receipts_path
+    assert_equal BigDecimal("10"), receipt.reload.gst_shown_amount_aud
+    assert_equal BigDecimal("80"), receipt.deductible_use_percentage
+    assert_equal original_file, receipt.file.download
+  end
+
   test "shows a possible transaction match but waits for confirmation" do
     entry = entries(:transaction)
     entry.update!(date: Date.current, amount: 13.20, currency: "AUD")
@@ -302,12 +335,14 @@ class ReceiptsControllerTest < ActionDispatch::IntegrationTest
       user: @user, name: "profile_image.png", extraction_status: "complete",
       suggested_name: "BUNNINGS WAREHOUSE",
       suggested_purchased_on: Date.new(2026, 7, 5), suggested_amount: 27.45,
+      suggested_gst_amount_aud: 2.50,
       file: fixture_file_upload("profile_image.png", "image/png")
     )
     original_bytes = receipt.file.download
 
     patch receipt_path(receipt), params: { receipt: { financial_entity_id: "" } }
     assert_nil receipt.reload.recorded_amount
+    assert_nil receipt.gst_shown_amount_aud
     assert_nil receipt.purchased_on
     assert_equal "profile_image.png", receipt.name
 
@@ -317,6 +352,7 @@ class ReceiptsControllerTest < ActionDispatch::IntegrationTest
     assert_equal Date.new(2026, 7, 5), receipt.purchased_on
     assert_equal "BUNNINGS WAREHOUSE", receipt.name
     assert_equal "AUD", receipt.amount_currency
+    assert_equal BigDecimal("2.50"), receipt.gst_shown_amount_aud
     assert_equal original_bytes, receipt.file.download
   end
 
@@ -324,6 +360,7 @@ class ReceiptsControllerTest < ActionDispatch::IntegrationTest
     receipt = @user.family.receipts.create!(
       user: @user, name: "My notes", extraction_status: "complete",
       suggested_name: "BUNNINGS WAREHOUSE", suggested_amount: 27.45,
+      gst_shown_amount_aud: 1.50, suggested_gst_amount_aud: 2.50,
       file: fixture_file_upload("profile_image.png", "image/png")
     )
 
@@ -331,6 +368,7 @@ class ReceiptsControllerTest < ActionDispatch::IntegrationTest
 
     assert_equal "My notes", receipt.reload.name
     assert_equal BigDecimal("27.45"), receipt.recorded_amount
+    assert_equal BigDecimal("1.50"), receipt.gst_shown_amount_aud
   end
 
   test "offers confirmation when local extraction finds only a name" do

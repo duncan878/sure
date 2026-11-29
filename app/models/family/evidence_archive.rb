@@ -24,7 +24,7 @@ class Family::EvidenceArchive
   end
 
   def write_to(zipfile)
-    receipts = @family.receipts.with_attached_file.find_each.map do |receipt|
+    receipts = @family.receipts.includes(:tags).with_attached_file.find_each.map do |receipt|
       raise Error, "Receipt #{receipt.id} has no file" unless receipt.file.attached?
 
       bytes = receipt.file.download
@@ -42,6 +42,9 @@ class Family::EvidenceArchive
         purchased_on: receipt.purchased_on,
         recorded_amount: receipt.recorded_amount&.to_s("F"),
         amount_currency: receipt.amount_currency,
+        gst_shown_amount_aud: receipt.gst_shown_amount_aud&.to_s("F"),
+        deductible_use_percentage: receipt.deductible_use_percentage&.to_s("F"),
+        tag_ids: receipt.tag_ids.sort,
         notes: receipt.notes,
         created_at: receipt.created_at,
         updated_at: receipt.updated_at,
@@ -102,9 +105,10 @@ class Family::EvidenceArchive
     end
 
     manifest = {
-      version: 5,
+      version: 6,
       source_family_id: @family.id,
       financial_entities: @family.financial_entities.order(:id).map { |entity| entity.as_json(only: %w[id name kind]) },
+      tags: @family.tags.order(:id).map { |tag| tag.as_json(only: %w[id name color]) },
       account_assignments: @family.accounts.where.not(financial_entity_id: nil).order(:id).pluck(:id, :financial_entity_id).map do |account_id, entity_id|
         { account_id: account_id, financial_entity_id: entity_id }
       end,
@@ -141,6 +145,8 @@ class Family::EvidenceArchive
 
     summary = {
       entities_created: 0,
+      tags_created: 0,
+      tags_existing: 0,
       receipts_created: 0,
       receipts_existing: 0,
       account_assignments_applied: 0,
@@ -164,10 +170,11 @@ class Family::EvidenceArchive
 
     ActiveRecord::Base.transaction do
       entity_map = import_entities(manifest.fetch("financial_entities"), summary)
+      tag_map = import_tags(manifest.fetch("tags", []), summary)
       import_assignments(manifest.fetch("account_assignments"), :accounts, :account_id, entity_map, summary)
       import_owner_assignments(manifest.fetch("account_owner_assignments", []), entity_map, summary)
       import_assignments(manifest.fetch("transaction_assignments"), :transactions, :transaction_id, entity_map, summary)
-      import_receipts(zipfile, manifest.fetch("receipts"), entity_map, user, summary)
+      import_receipts(zipfile, manifest.fetch("receipts"), entity_map, tag_map, manifest.fetch("version"), user, summary)
       import_transaction_attachments(zipfile, manifest.fetch("transaction_attachments", []), summary)
       statement_map = import_statements(zipfile, manifest.fetch("account_statements", []), summary)
       import_family_documents(zipfile, manifest.fetch("family_documents", []), statement_map, summary)
@@ -205,7 +212,7 @@ class Family::EvidenceArchive
     end
 
     def validate_manifest!(manifest)
-      raise Error, "Unsupported evidence archive" unless manifest.is_a?(Hash) && [ 1, 2, 3, 4, 5 ].include?(manifest["version"])
+      raise Error, "Unsupported evidence archive" unless manifest.is_a?(Hash) && [ 1, 2, 3, 4, 5, 6 ].include?(manifest["version"])
       validate_uuid!(manifest["source_family_id"])
 
       %w[financial_entities account_assignments transaction_assignments receipts].each do |key|
@@ -220,6 +227,9 @@ class Family::EvidenceArchive
       if manifest["version"] >= 4 && !manifest["account_owner_assignments"].is_a?(Array)
         raise Error, "Evidence manifest is missing account_owner_assignments"
       end
+      if manifest["version"] >= 6 && !manifest["tags"].is_a?(Array)
+        raise Error, "Evidence manifest is missing tags"
+      end
 
       entity_ids = manifest.fetch("financial_entities").map do |entity|
         validate_uuid!(entity["id"])
@@ -230,6 +240,19 @@ class Family::EvidenceArchive
       raise Error, "Duplicate financial entity" unless entity_ids.uniq.size == entity_ids.size
       entity_names = manifest.fetch("financial_entities").map { |entity| entity.fetch("name") }
       raise Error, "Duplicate financial entity name" unless entity_names.uniq.size == entity_names.size
+
+      tag_ids = manifest.fetch("tags", []).map do |tag|
+        validate_uuid!(tag["id"])
+        unless tag["name"].is_a?(String) && tag["name"].present? &&
+               (tag["color"].nil? || (tag["color"].is_a?(String) && tag["color"].match?(/\A#[0-9a-fA-F]{6}\z/)))
+          raise Error, "Invalid evidence tag"
+        end
+
+        tag["id"]
+      end
+      raise Error, "Duplicate evidence tag" unless tag_ids.uniq.size == tag_ids.size
+      tag_names = manifest.fetch("tags", []).map { |tag| tag.fetch("name") }
+      raise Error, "Duplicate evidence tag name" unless tag_names.uniq.size == tag_names.size
 
       { "account_assignments" => "account_id", "account_owner_assignments" => "account_id",
         "transaction_assignments" => "transaction_id" }.each do |key, id_key|
@@ -255,6 +278,7 @@ class Family::EvidenceArchive
         raise Error, "Invalid receipt checksum" unless receipt["sha256"].to_s.match?(/\A[0-9a-f]{64}\z/)
         raise Error, "Invalid receipt notes" unless receipt["notes"].nil? || receipt["notes"].is_a?(String)
         validate_receipt_total!(receipt) if manifest["version"] >= 5
+        validate_receipt_tax_evidence!(receipt, tag_ids) if manifest["version"] >= 6
 
         Date.iso8601(receipt["purchased_on"]) if receipt["purchased_on"].present?
         Time.iso8601(receipt["created_at"])
@@ -324,6 +348,26 @@ class Family::EvidenceArchive
       end
     rescue Money::Currency::UnknownCurrencyError, ArgumentError
       raise Error, "Invalid receipt currency"
+    end
+
+    def validate_receipt_tax_evidence!(receipt, tag_ids)
+      gst = receipt["gst_shown_amount_aud"]
+      percentage = receipt["deductible_use_percentage"]
+      unless receipt.key?("gst_shown_amount_aud") &&
+             (gst.nil? || (gst.is_a?(String) && gst.match?(/\A(?:0|[1-9]\d{0,11})(?:\.\d{1,4})?\z/)))
+        raise Error, "Invalid printed GST amount"
+      end
+      unless receipt.key?("deductible_use_percentage") &&
+             (percentage.nil? || (percentage.is_a?(String) && percentage.match?(/\A(?:0|[1-9]\d{0,2})(?:\.\d{1,2})?\z/) && BigDecimal(percentage) <= 100))
+        raise Error, "Invalid deductible-use percentage"
+      end
+      if gst && receipt["amount_currency"] == "AUD" && receipt["recorded_amount"] && BigDecimal(gst) > BigDecimal(receipt["recorded_amount"])
+        raise Error, "Printed GST exceeds receipt total"
+      end
+      receipt_tags = receipt["tag_ids"]
+      unless receipt_tags.is_a?(Array) && receipt_tags.all? { |id| id.is_a?(String) && tag_ids.include?(id) } && receipt_tags.uniq.size == receipt_tags.size
+        raise Error, "Invalid receipt tags"
+      end
     end
 
     def validate_files!(zipfile, receipts)
@@ -414,6 +458,19 @@ class Family::EvidenceArchive
       end
     end
 
+    def import_tags(tags, summary)
+      tags.to_h do |data|
+        tag = @family.tags.find_by(name: data.fetch("name"))
+        if tag
+          summary[:tags_existing] += 1
+        else
+          tag = @family.tags.create!(name: data.fetch("name"), color: data.fetch("color"))
+          summary[:tags_created] += 1
+        end
+        [ data.fetch("id"), tag ]
+      end
+    end
+
     def import_assignments(assignments, association, id_key, entity_map, summary)
       applied_key = association == :accounts ? :account_assignments_applied : :transaction_assignments_applied
       unresolved_key = association == :accounts ? :account_assignments_unresolved : :transaction_assignments_unresolved
@@ -458,7 +515,7 @@ class Family::EvidenceArchive
       end
     end
 
-    def import_receipts(zipfile, receipts, entity_map, fallback_user, summary)
+    def import_receipts(zipfile, receipts, entity_map, tag_map, version, fallback_user, summary)
       receipts.each do |data|
         existing = Receipt.find_by(id: data.fetch("id"))
         if existing
@@ -471,6 +528,14 @@ class Family::EvidenceArchive
                  existing.notes == data["notes"] && existing.financial_entity_id == expected_entity_id &&
                  existing.recorded_amount == expected_amount && existing.amount_currency == data.fetch("amount_currency", "AUD")
             raise Error, "Receipt metadata conflicts with target"
+          end
+          if version >= 6
+            expected_tags = data.fetch("tag_ids").map { |id| tag_map.fetch(id).id }.sort
+            unless existing.gst_shown_amount_aud == (BigDecimal(data["gst_shown_amount_aud"]) if data["gst_shown_amount_aud"].present?) &&
+                   existing.deductible_use_percentage == (BigDecimal(data["deductible_use_percentage"]) if data["deductible_use_percentage"].present?) &&
+                   existing.tag_ids.sort == expected_tags
+              raise Error, "Receipt tax evidence or tags conflict with target"
+            end
           end
           if data["transaction_id"].present?
             expected_transaction = target_record(:transactions, "Transaction", data["transaction_id"])
@@ -500,6 +565,8 @@ class Family::EvidenceArchive
           purchased_on: data["purchased_on"],
           recorded_amount: data["recorded_amount"],
           amount_currency: data.fetch("amount_currency", "AUD"),
+          gst_shown_amount_aud: data["gst_shown_amount_aud"],
+          deductible_use_percentage: data["deductible_use_percentage"],
           notes: data["notes"],
           created_at: data.fetch("created_at"),
           updated_at: data.fetch("updated_at")
@@ -509,6 +576,7 @@ class Family::EvidenceArchive
           filename: data.fetch("filename"),
           content_type: data.fetch("content_type")
         )
+        receipt.tags = data.fetch("tag_ids", []).map { |id| tag_map.fetch(id) }
         receipt.save!
         summary[:receipts_created] += 1
       end

@@ -9,6 +9,21 @@ class TransactionsControllerTest < ActionDispatch::IntegrationTest
     @entry = entries(:transaction)
   end
 
+  test "linked receipt tax evidence remains visible on the expense" do
+    receipt = @user.family.receipts.create!(
+      user: @user, name: "Mixed-use supplies", matched_transaction: @entry.transaction,
+      gst_shown_amount_aud: 10, deductible_use_percentage: 75,
+      file: fixture_file_upload("profile_image.png", "image/png")
+    )
+
+    get transaction_url(@entry), headers: { "Turbo-Frame" => "drawer" }
+
+    assert_response :success
+    assert_includes response.body, receipt.name
+    assert_includes response.body, "GST printed: AUD 10.00"
+    assert_includes response.body, "Estimated deductible use: 75%"
+  end
+
   # Bills has always linked out to transactions. Until now nothing linked back,
   # so a transaction that settled a bill was a dead end. The link-back is part
   # of the preview-gated bills surface, so the viewer needs the flag.

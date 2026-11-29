@@ -7,6 +7,7 @@ class Receipt::DetailsParserTest < ActiveSupport::TestCase
     assert_equal "BUNNINGS WAREHOUSE", details[:name]
     assert_equal Date.new(2026, 11, 28), details[:date]
     assert_equal BigDecimal("13.20"), details[:amount]
+    assert_equal BigDecimal("1.20"), details[:gst]
   end
 
   test "leaves ambiguous text without a labelled total unfilled" do
@@ -15,11 +16,20 @@ class Receipt::DetailsParserTest < ActiveSupport::TestCase
     assert_nil details[:name]
     assert_nil details[:date]
     assert_nil details[:amount]
+    assert_nil details[:gst]
   end
 
   test "does not suggest generic headings or contact details as a name" do
     details = Receipt::DetailsParser.call("TAX INVOICE\nwww.example.com\nABN 123456789\nDate 2026-11-28\nTOTAL $13.20")
 
     assert_nil details[:name]
+  end
+
+  test "suggests only an explicit GST amount and ignores a rate or inclusive-price statement" do
+    details = Receipt::DetailsParser.call("SHOP\nGST 10% $1.20\nTOTAL $13.20")
+    assert_equal BigDecimal("1.20"), details[:gst]
+
+    details = Receipt::DetailsParser.call("SHOP\nGST 10.00%\nTOTAL $13.20 includes GST")
+    assert_nil details[:gst]
   end
 end

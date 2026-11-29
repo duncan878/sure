@@ -4,6 +4,7 @@
   <% if receipt.recorded_amount %>
     <p class="text-sm text-secondary"><%= t("sure_family.receipts.recorded_total", currency: receipt.amount_currency, amount: number_to_currency(receipt.recorded_amount, unit: "", precision: 2).strip) %></p>
   <% end %>
+  <%= render "receipts/tax_evidence_summary", receipt: receipt %>
   <p><%= link_to t("sure_family.receipts.open_file"), rails_blob_path(receipt.file, disposition: "inline"), target: "_blank", rel: "noopener", class: "text-sm text-primary underline" %></p>
   <% if receipt.notes.present? %><p class="text-sm text-secondary"><%= receipt.notes %></p><% end %>
   <% if receipt.extraction_status == "pending" %>
@@ -15,10 +16,13 @@
     <% if receipt.suggested_purchased_on || receipt.suggested_amount %>
       <p class="text-sm text-secondary"><%= t("sure_family.receipts.extraction_suggestion", date: receipt.suggested_purchased_on || "–", amount: receipt.suggested_amount ? number_to_currency(receipt.suggested_amount, unit: "", precision: 2).strip : "–") %></p>
     <% end %>
+    <% if receipt.suggested_gst_amount_aud %>
+      <p class="text-sm text-secondary"><%= t("sure_family.receipts.suggested_gst", amount: number_to_currency(receipt.suggested_gst_amount_aud, unit: "", precision: 2).strip) %></p>
+    <% end %>
     <% if receipt.unconfirmed_extraction_suggestions? %>
       <%= button_to t("sure_family.receipts.use_suggestions", currency: receipt.amount_currency), receipt_path(receipt), method: :patch, params: { receipt: { accept_suggestions: "1" } }.merge(@return_query_params), class: "text-sm text-primary underline" %>
     <% end %>
-    <% if receipt.suggested_name.blank? && receipt.suggested_purchased_on.nil? && receipt.suggested_amount.nil? %>
+    <% if receipt.suggested_name.blank? && receipt.suggested_purchased_on.nil? && receipt.suggested_amount.nil? && receipt.suggested_gst_amount_aud.nil? %>
       <p class="text-sm text-secondary"><%= t("sure_family.receipts.extraction_empty") %></p>
     <% end %>
   <% elsif receipt.extraction_status == "failed" %>
@@ -32,6 +36,7 @@
     <%= form.label :purchased_on, t("sure_family.receipts.date"), class: "block text-sm text-secondary" %>
     <%= form.date_field :purchased_on, value: receipt.purchased_on, class: "w-full rounded-lg border border-secondary bg-container text-primary p-2" %>
     <%= render "receipts/total_fields", form: form, amount_value: receipt.recorded_amount, currency_value: receipt.amount_currency, suggested_amount: receipt.suggested_amount %>
+    <%= render "receipts/tax_evidence_fields", form: form, receipt: receipt %>
     <%= form.label :financial_entity_id, t("sure_family.entities.title"), class: "block text-sm text-secondary" %>
     <%= form.select :financial_entity_id,
       [[receipt.transaction_id ? t("sure_family.entities.account_default") : t("sure_family.entities.unassigned"), ""]] + @entities.map { |entity| [entity.name, entity.id] },

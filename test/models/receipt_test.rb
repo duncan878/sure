@@ -31,4 +31,28 @@ class ReceiptTest < ActiveSupport::TestCase
     assert_not receipt.valid?
     assert receipt.errors[:tags].present?
   end
+
+  test "printed GST and estimated deductible use remain review facts" do
+    user = users(:family_admin)
+    receipt = user.family.receipts.new(user:, name: "Mixed-use supplies", recorded_amount: 110,
+      amount_currency: "AUD", gst_shown_amount_aud: 10, deductible_use_percentage: 75)
+    receipt.file.attach(io: StringIO.new("receipt bytes"), filename: "receipt.png", content_type: "image/png")
+
+    assert receipt.valid?
+    receipt.gst_shown_amount_aud = -0.01
+    assert_not receipt.valid?
+    assert receipt.errors[:gst_shown_amount_aud].present?
+
+    receipt.gst_shown_amount_aud = 111
+    assert_not receipt.valid?
+    assert receipt.errors[:gst_shown_amount_aud].present?
+
+    receipt.gst_shown_amount_aud = 0
+    receipt.deductible_use_percentage = 101
+    assert_not receipt.valid?
+    assert receipt.errors[:deductible_use_percentage].present?
+
+    receipt.deductible_use_percentage = 0
+    assert receipt.valid?
+  end
 end
