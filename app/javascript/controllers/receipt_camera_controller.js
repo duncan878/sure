@@ -1,7 +1,14 @@
 import { Controller } from "@hotwired/stimulus";
 
 export default class extends Controller {
-  static targets = ["cameraFile", "existingFile", "video", "panel", "status"];
+  static targets = [
+    "cameraFile",
+    "existingFile",
+    "video",
+    "panel",
+    "status",
+    "preview",
+  ];
 
   static values = {
     opening: String,
@@ -73,6 +80,7 @@ export default class extends Controller {
       this.cameraFileTarget.files = transfer.files;
       this.existingFileTarget.value = "";
       this.nativeSelected();
+      this.showPreview(canvas);
       this.stopStream();
     } catch {
       this.stopStream();
@@ -89,12 +97,14 @@ export default class extends Controller {
   }
 
   nativeSelected() {
+    this.clearPreview();
     if (this.cameraFileTarget.files.length > 0)
       this.existingFileTarget.value = "";
     this.showSelection();
   }
 
   existingSelected() {
+    this.clearPreview();
     if (this.existingFileTarget.files.length > 0)
       this.cameraFileTarget.value = "";
     this.showSelection();
@@ -102,6 +112,30 @@ export default class extends Controller {
 
   disconnect() {
     this.stopStream();
+    this.clearPreview();
+  }
+
+  showPreview(source) {
+    try {
+      const thumbnail = document.createElement("canvas");
+      const scale = Math.min(1, 480 / Math.max(source.width, source.height));
+      thumbnail.width = Math.max(1, Math.round(source.width * scale));
+      thumbnail.height = Math.max(1, Math.round(source.height * scale));
+      thumbnail
+        .getContext("2d")
+        .drawImage(source, 0, 0, thumbnail.width, thumbnail.height);
+      this.previewTarget.src = thumbnail.toDataURL("image/jpeg", 0.7);
+      this.previewTarget.hidden = false;
+      thumbnail.width = 0;
+      thumbnail.height = 0;
+    } catch {
+      this.clearPreview();
+    }
+  }
+
+  clearPreview() {
+    this.previewTarget.hidden = true;
+    this.previewTarget.removeAttribute("src");
   }
 
   showSelection() {

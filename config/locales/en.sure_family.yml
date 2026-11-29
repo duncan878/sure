@@ -97,6 +97,7 @@ en:
       camera_app_fallback: Use phone camera app instead
       camera_opening: Opening camera...
       camera_photo_ready: Photo ready. Tap Save receipt below.
+      camera_photo_preview: Selected receipt photo
       camera_file_ready: File ready. Tap Save receipt below.
       camera_unavailable: Camera unavailable here. Choose an existing photo or use the phone camera app instead.
       camera_not_ready: Camera is not ready yet. Try again.

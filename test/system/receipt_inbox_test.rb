@@ -77,6 +77,8 @@ class ReceiptInboxTest < ApplicationSystemTestCase
     assert_selector "[data-receipt-camera-target='panel']:not([hidden])"
     click_button "Use this photo"
     assert_text "Photo ready. Tap Save receipt below."
+    assert_selector "img[data-receipt-camera-target='preview']:not([hidden])"
+    assert_match(/^data:image\/jpeg;base64,/, page.evaluate_script("document.querySelector(\"img[data-receipt-camera-target='preview']\").src"))
     assert_equal "image/jpeg", page.evaluate_script("document.querySelector(\"input[name='receipt[camera_file]']\").files[0].type")
 
     click_button "Save receipt"
