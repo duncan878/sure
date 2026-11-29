@@ -229,7 +229,7 @@ class Settings::ProvidersTest < ApplicationSystemTestCase
     # Auto-expanded warning sections hide compact meta behind `group-open:hidden`;
     # collapse once so the re-consent copy is visible again.
     enable = find("details", text: /Enable Banking/)
-    enable.find("summary").click if enable.matches_selector?(":open")
+    enable.find("summary").click if enable.matches_selector?("[open]")
 
     assert_selector "details:not([open])", text: /Enable Banking/
     assert_text "Re-consent needed in 5 days"

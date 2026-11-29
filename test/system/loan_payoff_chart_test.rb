@@ -450,7 +450,10 @@ class LoanPayoffChartTest < ApplicationSystemTestCase
             .map((tick) => [tick.__data__, tick.transform.baseVal.consolidate().matrix.f]);
           const [[v0, y0], [v1, y1]] = [ticks[0], ticks.at(-1)];
           const lineY = y0 + ((#{payload[:scheduled].first[:balance]} - v0) * (y1 - y0)) / (v1 - v0);
-          return svg.querySelector("path[data-share='principal']").isPointInFill(new DOMPoint(x, (baseline + lineY) / 2));
+          const sample = svg.createSVGPoint();
+          sample.x = x;
+          sample.y = (baseline + lineY) / 2;
+          return svg.querySelector("path[data-share='principal']").isPointInFill(sample);
         })()
       JS
       assert filled, "the principal share must be shaded from origination, at the repayment's share"
@@ -484,8 +487,11 @@ class LoanPayoffChartTest < ApplicationSystemTestCase
           const axisY = (value) => y0 + ((value - v0) * (y1 - y0)) / (v1 - v0);
           const extent = (path, x) => {
             let first = null, last = null;
+            const sample = svg.createSVGPoint();
+            sample.x = x;
             for (let y = top - 2; y <= baseline + 2; y += 0.25) {
-              if (path.isPointInFill(new DOMPoint(x, y))) { if (first === null) first = y; last = y; }
+              sample.y = y;
+              if (path.isPointInFill(sample)) { if (first === null) first = y; last = y; }
             }
             return [first, last];
           };
