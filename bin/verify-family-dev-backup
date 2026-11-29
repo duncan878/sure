@@ -17,6 +17,14 @@ cleanup() {
 trap cleanup EXIT HUP INT TERM
 
 (cd "$backup_dir" && shasum -a 256 -c SHA256SUMS)
+source_commit=$(cat "$backup_dir/source-commit.txt")
+case "$source_commit" in
+  ''|*[!0-9a-f]*) echo "Backup has no valid source commit" >&2; exit 1 ;;
+esac
+if [ "${#source_commit}" -ne 40 ]; then
+  echo "Backup has no valid source commit" >&2
+  exit 1
+fi
 
 docker compose -f "$compose" exec -T db createdb -U sure_dev "$restore_db"
 docker compose -f "$compose" exec -T db pg_restore -U sure_dev --no-owner --no-acl -d "$restore_db" < "$backup_dir/db.dump"
@@ -53,6 +61,29 @@ if [ "$tax_migration" = "20261129030000" ]; then
   fi
 elif [ -n "$tax_migration" ] || [ -n "$tax_columns" ]; then
   echo "Restored database has incomplete receipt tax evidence migration" >&2
+  exit 1
+fi
+
+category_migration=$(docker compose -f "$compose" exec -T db psql -U sure_dev -d "$restore_db" -Atc \
+  "SELECT version FROM schema_migrations WHERE version='20261129040000'")
+category_column=$(docker compose -f "$compose" exec -T db psql -U sure_dev -d "$restore_db" -Atc \
+  "SELECT column_name FROM information_schema.columns WHERE table_name='receipts' AND column_name='category_id'")
+category_foreign_key=$(docker compose -f "$compose" exec -T db psql -U sure_dev -d "$restore_db" -Atc \
+  "SELECT count(*) FROM pg_constraint WHERE conrelid='receipts'::regclass AND confrelid='categories'::regclass AND contype='f' AND pg_get_constraintdef(oid) LIKE '%(category_id, family_id)%'")
+if [ "$category_migration" = "20261129040000" ]; then
+  if [ "$category_column" != "category_id" ] || [ "$category_foreign_key" != "1" ]; then
+    echo "Restored database is missing the family-scoped receipt category link" >&2
+    exit 1
+  fi
+elif [ -n "$category_migration" ] || [ -n "$category_column" ] || [ "$category_foreign_key" != "0" ]; then
+  echo "Restored database has incomplete receipt category migration" >&2
+  exit 1
+fi
+
+missing_receipt_files=$(docker compose -f "$compose" exec -T db psql -U sure_dev -d "$restore_db" -Atc \
+  "SELECT count(*) FROM receipts WHERE NOT EXISTS (SELECT 1 FROM active_storage_attachments WHERE record_type='Receipt' AND record_id=receipts.id AND name='file')")
+if [ "$missing_receipt_files" != "0" ]; then
+  echo "Restored database has receipts without file attachments" >&2
   exit 1
 fi
 
