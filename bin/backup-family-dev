@@ -13,7 +13,15 @@ docker compose -f "$compose" exec -T db pg_dump -U sure_dev -d sure_family_dev -
 docker compose -f "$compose" exec -T -e LC_ALL=C web tar -C /rails/storage -czf - . > "$backup_dir/storage.tar.gz"
 cp "$root/.env" "$backup_dir/.env"
 cp "$compose" "$backup_dir/compose.family-dev.yml"
-git -C "$root" rev-parse HEAD > "$backup_dir/source-commit.txt"
+source_commit=$(docker compose -f "$compose" exec -T web printenv BUILD_COMMIT_SHA)
+case "$source_commit" in
+  ''|*[!0-9a-f]*) echo "Running development image has no valid source commit" >&2; exit 1 ;;
+esac
+if [ "${#source_commit}" -ne 40 ]; then
+  echo "Running development image has no valid source commit" >&2
+  exit 1
+fi
+printf '%s\n' "$source_commit" > "$backup_dir/source-commit.txt"
 
 docker compose -f "$compose" exec -T db pg_restore -l < "$backup_dir/db.dump" > /dev/null
 tar -tzf "$backup_dir/storage.tar.gz" > /dev/null
