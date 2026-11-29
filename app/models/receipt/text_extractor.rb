@@ -10,7 +10,7 @@ class Receipt::TextExtractor
       if receipt.file.blob.content_type == "application/pdf"
         pdf_text(bytes, directory)
       else
-        image_text(bytes, directory)
+        image_text(bytes, directory, content_type: receipt.file.blob.content_type)
       end
     end.to_s.first(MAX_TEXT_LENGTH)
   end
@@ -30,13 +30,26 @@ class Receipt::TextExtractor
     ocr(File.join(directory, "page.png"))
   end
 
-  def self.image_text(bytes, directory)
+  def self.image_text(bytes, directory, content_type:)
+    extension = { "image/jpeg" => ".jpg", "image/png" => ".png", "image/gif" => ".gif", "image/webp" => ".webp" }.fetch(content_type)
+    original_path = File.join(directory, "receipt-original#{extension}")
+    File.binwrite(original_path, bytes)
+    vision_text = Receipt::LocalVision.call(original_path, content_type:)
+    return vision_text if vision_text.present?
+
     path = File.join(directory, "receipt.png")
     Vips::Image.thumbnail_buffer(bytes, 2000).write_to_file(path)
-    ocr(path)
+    tesseract(path)
   end
 
   def self.ocr(path)
+    vision_text = Receipt::LocalVision.call(path, content_type: "image/png")
+    return vision_text if vision_text.present?
+
+    tesseract(path)
+  end
+
+  def self.tesseract(path)
     run!("tesseract", path, "stdout", "-l", "eng")
   end
 
@@ -46,5 +59,5 @@ class Receipt::TextExtractor
 
     output
   end
-  private_class_method :pdf_text, :image_text, :ocr, :run!
+  private_class_method :pdf_text, :image_text, :ocr, :tesseract, :run!
 end

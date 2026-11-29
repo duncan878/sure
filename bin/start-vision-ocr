@@ -1,0 +1,8 @@
+#!/bin/sh
+set -eu
+
+root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+umask 077
+mkdir -p "$root/tmp"
+/usr/bin/clang -fobjc-arc -framework Foundation -framework Vision -o "$root/tmp/vision_ocr" "$root/bin/vision_ocr.m"
+exec /usr/bin/python3 "$root/bin/vision_ocr_server.py"

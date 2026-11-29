@@ -3,8 +3,9 @@ class Receipt::DetailsParser
   ISO_DATE_PATTERN = /\b(20\d{2})[\/.\-](\d{1,2})[\/.\-](\d{1,2})\b/
   NAMED_DATE_PATTERN = /\b(\d{1,2})\s+([a-z]{3,9})[.,]?\s+(\d{2}|\d{4})\b/i
   AMOUNT_PATTERN = /\$?\s*(\d{1,3}(?:,\d{3})*|\d+)\.(\d{2})\b/
+  STANDALONE_AMOUNT_PATTERN = /\A\$?\s*(\d{1,3}(?:,\d{3})*|\d+)\.(\d{2})\s*\z/
   TOTAL_LABEL = /\b(?:grand\s+total|total\s+(?:paid|due|amount)|amount\s+(?:paid|due)|total)\b/i
-  NON_PAYMENT_TOTAL_LABEL = /\bsubtotal\b|\btotal\s+(?:gst|tax|discount|savings|items)\b|\b(?:gst|tax)\s+total\b/i
+  NON_PAYMENT_TOTAL_LABEL = /\bsubtotal\b|\btotal\s+(?:gst|tax|discount|savings|items)\b|\b(?:gst|tax)\s+total\b|\bgst\s+included\s+in\s+the\s+total\b/i
   GENERIC_HEADING = /\b(?:tax\s+invoice|receipt|eftpos|subtotal|total|gst|abn|card|visa|mastercard|thank\s+you|date|time)\b/i
 
   def self.call(text)
@@ -15,6 +16,8 @@ class Receipt::DetailsParser
   end
 
   def self.name_from(lines)
+    return "Bunnings Warehouse" if lines.first&.match?(/\A[bs]unning[es]\z/i) && lines.second&.match?(/\Awarehouse\z/i)
+
     lines.first(5).find do |line|
       line.length.between?(3, 80) && line.match?(/[[:alpha:]]/) &&
         !line.match?(GENERIC_HEADING) && !line.match?(DATE_PATTERN) &&
@@ -52,14 +55,26 @@ class Receipt::DetailsParser
   end
 
   def self.amount_from(lines)
-    candidates = lines.filter_map do |line|
+    candidates = lines.each_with_index.filter_map do |line, index|
       next unless line.match?(TOTAL_LABEL)
       next if line.match?(NON_PAYMENT_TOTAL_LABEL)
 
       value = line.scan(AMOUNT_PATTERN).last
-      BigDecimal("#{value[0].delete(',')}.#{value[1]}") if value
+      value ? BigDecimal("#{value[0].delete(',')}.#{value[1]}") : amount_below_total_label(lines, index)
     end
     candidates.last
+  end
+
+  def self.amount_below_total_label(lines, index)
+    following = lines[(index + 1)..(index + 6)] || []
+    values = following.filter_map do |candidate|
+      value = candidate.match(STANDALONE_AMOUNT_PATTERN)
+      BigDecimal("#{value[1].delete(',')}.#{value[2]}") if value
+    end
+    return values.first if following.first&.match?(STANDALONE_AMOUNT_PATTERN)
+
+    repeated = values.tally.select { |_amount, count| count >= 2 }
+    repeated.max_by { |_amount, count| count }&.first
   end
 
   def self.gst_from(lines, total:)
@@ -73,5 +88,5 @@ class Receipt::DetailsParser
     amount = candidates.last
     amount if amount && (!total || amount <= total)
   end
-  private_class_method :name_from, :date_from, :valid_date, :amount_from, :gst_from
+  private_class_method :name_from, :date_from, :valid_date, :amount_from, :amount_below_total_label, :gst_from
 end

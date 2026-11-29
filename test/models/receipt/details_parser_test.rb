@@ -27,6 +27,46 @@ class Receipt::DetailsParserTest < ActiveSupport::TestCase
     assert_nil details[:amount]
   end
 
+  test "reads a separated total repeated after other OCR amounts" do
+    details = Receipt::DetailsParser.call(<<~TEXT)
+      SUNNINGE
+      warehouse
+      Fri 17/07/2026 09:32:04 AM
+      22 a SubTotal:
+      Total
+      GST INCLUDED IN THE TOTAL
+      $3.14
+      $1.27
+      $74.21
+      $74.26.01
+      $74.21
+    TEXT
+
+    assert_equal "Bunnings Warehouse", details[:name]
+    assert_equal Date.new(2026, 7, 17), details[:date]
+    assert_equal BigDecimal("74.21"), details[:amount]
+    assert_nil details[:gst]
+  end
+
+  test "reads an amount immediately after a separate total label" do
+    details = Receipt::DetailsParser.call("STORE\nTotal\n$22.55\nGST included in the total $2.05")
+
+    assert_equal BigDecimal("22.55"), details[:amount]
+    assert_nil details[:gst]
+  end
+
+  test "does not guess a separated total from unrelated amounts" do
+    details = Receipt::DetailsParser.call("STORE\nTotal\nGST included\n$2.05\n$18.00\n")
+
+    assert_nil details[:amount]
+  end
+
+  test "uses the final labelled total when several are present" do
+    details = Receipt::DetailsParser.call("STORE\nTotal\n$10.00\nAdjustment\nTotal\n$8.00")
+
+    assert_equal BigDecimal("8.00"), details[:amount]
+  end
+
   test "does not mistake tax or savings totals for the amount paid" do
     details = Receipt::DetailsParser.call("SHOP\nTOTAL $13.20\nTOTAL GST $1.20\nTOTAL SAVINGS $2.00")
 

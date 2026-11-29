@@ -1,0 +1,62 @@
+#!/usr/bin/python3
+"""Install the optional macOS OCR bridge outside the protected Documents folder."""
+
+import os
+from pathlib import Path
+import plistlib
+import shutil
+import subprocess
+
+
+ROOT = Path(__file__).resolve().parent.parent
+DESTINATION = Path.home() / "Library/Application Support/Sure Family OCR"
+LABEL = "com.sure.family.vision-ocr"
+PLIST = Path.home() / "Library/LaunchAgents" / (LABEL + ".plist")
+
+
+def read_token():
+    for line in (ROOT / ".env").read_text().splitlines():
+        key, separator, value = line.partition("=")
+        if separator and key.strip() == "VISION_OCR_TOKEN":
+            token = value.strip()
+            if len(token) == 64 and all(char in "0123456789abcdef" for char in token):
+                return token
+    raise RuntimeError("VISION_OCR_TOKEN is missing or invalid in the development .env")
+
+
+def main():
+    token = read_token()
+    (DESTINATION / "bin").mkdir(parents=True, exist_ok=True, mode=0o700)
+    (DESTINATION / "tmp").mkdir(parents=True, exist_ok=True, mode=0o700)
+    os.chmod(DESTINATION, 0o700)
+    for filename in ("start-vision-ocr", "vision_ocr.m", "vision_ocr_server.py"):
+        shutil.copy2(ROOT / "bin" / filename, DESTINATION / "bin" / filename)
+    os.chmod(DESTINATION / "bin/start-vision-ocr", 0o700)
+
+    token_path = DESTINATION / ".env"
+    token_path.write_text("VISION_OCR_TOKEN=" + token + "\n")
+    os.chmod(token_path, 0o600)
+
+    PLIST.parent.mkdir(parents=True, exist_ok=True)
+    config = {
+        "Label": LABEL,
+        "ProgramArguments": [str(DESTINATION / "bin/start-vision-ocr")],
+        "WorkingDirectory": str(DESTINATION),
+        "RunAtLoad": True,
+        "KeepAlive": True,
+        "ThrottleInterval": 10,
+        "StandardOutPath": str(DESTINATION / "tmp/vision-ocr.stdout.log"),
+        "StandardErrorPath": str(DESTINATION / "tmp/vision-ocr.stderr.log"),
+    }
+    with PLIST.open("wb") as output:
+        plistlib.dump(config, output)
+    os.chmod(PLIST, 0o600)
+
+    target = "gui/{}/{}".format(os.getuid(), LABEL)
+    subprocess.run(["launchctl", "bootout", target], check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    subprocess.run(["launchctl", "bootstrap", "gui/{}".format(os.getuid()), str(PLIST)], check=True)
+    print("Installed and started local Vision OCR LaunchAgent")
+
+
+if __name__ == "__main__":
+    main()
