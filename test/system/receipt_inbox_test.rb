@@ -5,6 +5,16 @@ class ReceiptInboxTest < ApplicationSystemTestCase
     sign_in @user = users(:family_admin)
   end
 
+  test "opens receipt capture directly from the phone dashboard" do
+    page.current_window.resize_to(390, 844)
+
+    visit root_path
+    click_link "Capture receipt"
+
+    assert_current_path receipts_path
+    assert_selector "h2", text: "Unmatched receipts (0)"
+  end
+
   test "captures a receipt on a phone-sized screen and matches it later" do
     entry = entries(:transaction)
     entry.update!(name: "Historical camera supplies", date: Date.new(2023, 7, 12))
