@@ -96,6 +96,20 @@ elif [ -n "$category_migration" ] || [ -n "$category_column" ] || [ "$category_f
   exit 1
 fi
 
+classification_migration=$(docker compose -f "$compose" exec -T db psql -U sure_dev -d "$restore_db" -Atc \
+  "SELECT version FROM schema_migrations WHERE version='20261130050000'")
+classification_columns=$(docker compose -f "$compose" exec -T db psql -U sure_dev -d "$restore_db" -Atc \
+  "SELECT table_name || '.' || column_name FROM information_schema.columns WHERE table_name IN ('receipts', 'transactions') AND column_name='tax_category_code' ORDER BY table_name")
+if [ "$classification_migration" = "20261130050000" ]; then
+  if [ "$classification_columns" != "$(printf 'receipts.tax_category_code\ntransactions.tax_category_code')" ]; then
+    echo "Restored database is missing tax classification columns" >&2
+    exit 1
+  fi
+elif [ -n "$classification_migration" ] || [ -n "$classification_columns" ]; then
+  echo "Restored database has incomplete tax classification migration" >&2
+  exit 1
+fi
+
 missing_receipt_files=$(docker compose -f "$compose" exec -T db psql -U sure_dev -d "$restore_db" -Atc \
   "SELECT count(*) FROM receipts WHERE NOT EXISTS (SELECT 1 FROM active_storage_attachments WHERE record_type='Receipt' AND record_id=receipts.id AND name='file')")
 if [ "$missing_receipt_files" != "0" ]; then
