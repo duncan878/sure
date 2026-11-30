@@ -16,6 +16,10 @@ class TaxEvidenceController < ApplicationController
       limit: 20, page_param: :transaction_page)
     @receipt_pagy, @receipts = pagy(@report.filtered_unmatched_receipts(@category_code),
       limit: 20, page_param: :receipt_page)
+    @property_report = Family::PropertyEvidenceReport.new(family: Current.family, user: Current.user,
+      start_year: @financial_year, entity: @entity, code: @category_code)
+    @property_pagy, @property_records = pagy_array(@property_report.visible_records,
+      limit: 20, page_param: :property_page)
     @breadcrumbs = [ [ t("breadcrumbs.home"), root_path ], [ t("breadcrumbs.reports"), reports_path ],
       [ t("sure_family.tax_evidence.title"), nil ] ]
   end

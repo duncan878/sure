@@ -288,3 +288,29 @@ en:
       empty: No records in this financial year.
       no_transactions: No transactions match these filters.
       no_receipts: No unmatched receipts match these filters.
+      property_title: Property ownership reference
+      property_note: "Gross shares from linked property receipts with a confirmed date, AUD amount, complete dated ownership and, when matched, one matching AUD expense transaction. These are shown separately from transaction and unmatched receipt totals above. They do not establish deductible amounts, rental use, GST treatment or whether a cost is capital."
+      property_review_count:
+        one: "1 linked property receipt needs review before its owner share can enter these reference totals."
+        other: "%{count} linked property receipts need review before their owner shares can enter these reference totals."
+      owner: Legal owner
+      matched_receipts: Matched receipt evidence
+      receipt_count: Receipts
+      property_records: Linked property receipts
+      no_property_receipts: No linked property receipts match these filters.
+      ownership_shares: Gross owner shares
+      owner_share_amount: "%{owner}: %{percentage}% · %{amount}"
+      owner_share_percentage: "%{owner}: %{percentage}%"
+      status: Review status
+      edit_property_ownership: Edit property ownership periods
+      property_status:
+        ready: Included in gross ownership reference
+        missing_date: Confirm purchase date
+        missing_shares: Add ownership shares for purchase date
+        incomplete_shares: Ownership shares total less than 100%
+        invalid_shares: Ownership shares total more than 100%
+        missing_amount: Confirm receipt amount
+        non_aud_amount: Convert and confirm AUD amount
+        duplicate_file: Duplicate receipt file needs review
+        multiple_matched_receipts: Multiple receipts matched to one transaction
+        matched_amount_unconfirmed: Matched expense amount or access needs review

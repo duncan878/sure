@@ -1,0 +1,86 @@
+require "test_helper"
+
+class Family::PropertyEvidenceReportTest < ActiveSupport::TestCase
+  setup do
+    @user = users(:family_admin)
+    @family = @user.family
+    @property = accounts(:property)
+    @alex = @family.financial_entities.create!(name: "Alex", kind: "personal")
+    @sam = @family.financial_entities.create!(name: "Sam", kind: "personal")
+    @family.property_ownership_periods.create!(property_account: @property, financial_entity: @alex,
+      share_bps: 6000, start_on: Date.new(2026, 7, 1))
+    @family.property_ownership_periods.create!(property_account: @property, financial_entity: @sam,
+      share_bps: 4000, start_on: Date.new(2026, 7, 1))
+  end
+
+  test "shows separate matched and unmatched gross shares for each legal owner" do
+    create_receipt(name: "Unmatched supplies", amount: BigDecimal("10.01"))
+    transaction = transactions(:one)
+    transaction.entry.update!(amount: 20, currency: "AUD", date: Date.new(2026, 8, 11))
+    transaction.update!(tax_category_code: "rental_repairs")
+    create_receipt(name: "Matched supplies", amount: 20, transaction:)
+
+    report = build_report
+    alex = report.owner_rows.find { |row| row.owner == @alex }
+    sam = report.owner_rows.find { |row| row.owner == @sam }
+
+    assert_equal BigDecimal("6.01"), alex.unmatched_aud
+    assert_equal BigDecimal("12.00"), alex.matched_aud
+    assert_equal BigDecimal("4.00"), sam.unmatched_aud
+    assert_equal BigDecimal("8.00"), sam.matched_aud
+    assert_equal 2, alex.receipt_count
+    assert_equal 0, report.review_count
+
+    alex_only = build_report(entity: @alex)
+    assert_equal [ @alex ], alex_only.owner_rows.map(&:owner)
+    assert_equal 2, alex_only.visible_records.size
+  end
+
+  test "withholds ownership totals for a matched amount mismatch and an unconfirmed date" do
+    transaction = transactions(:one)
+    transaction.entry.update!(amount: 30, currency: "AUD", date: Date.new(2026, 8, 11))
+    create_receipt(name: "Mismatched", amount: 20, transaction:)
+    create_receipt(name: "Date pending", amount: 15, date: nil, suggested_date: Date.new(2026, 8, 11))
+
+    report = build_report
+
+    assert_equal [ :matched_amount_unconfirmed, :missing_date ], report.records.map(&:status).sort
+    assert_empty report.owner_rows
+    assert_equal 2, report.review_count
+  end
+
+  test "withholds duplicate receipt files from totals" do
+    create_receipt(name: "First", amount: 10, file_bytes: "same file")
+    create_receipt(name: "Second", amount: 10, file_bytes: "same file")
+
+    report = build_report
+
+    assert_equal [ :duplicate_file, :duplicate_file ], report.records.map(&:status)
+    assert_empty report.owner_rows
+  end
+
+  test "does not expose property owner shares without account access" do
+    member = users(:family_member)
+    create_receipt(name: "Member supplies", amount: 10, user: member)
+
+    assert_empty build_report(user: member).records
+  end
+
+  private
+
+    def build_report(user: @user, entity: nil)
+      Family::PropertyEvidenceReport.new(family: @family, user:, start_year: 2026, entity:)
+    end
+
+    def create_receipt(name:, amount:, date: Date.new(2026, 8, 11), suggested_date: nil,
+      transaction: nil, user: @user, file_bytes: nil)
+      receipt = @family.receipts.new(user:, name:, property_account: @property,
+        purchased_on: date, suggested_purchased_on: suggested_date,
+        recorded_amount: amount, amount_currency: "AUD", tax_category_code: "rental_repairs",
+        matched_transaction: transaction)
+      receipt.file.attach(io: StringIO.new(file_bytes || "receipt bytes #{name}"),
+        filename: "receipt.png", content_type: "image/png")
+      receipt.save!
+      receipt
+    end
+end

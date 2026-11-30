@@ -46,4 +46,22 @@ class TaxEvidenceControllerTest < ActionDispatch::IntegrationTest
     assert_select "article#receipt-#{receipt.id}", text: /Workshop evidence/
     assert_select "#unmatched-receipts article", count: 1
   end
+
+  test "shows gross legal-owner shares separately from activity totals" do
+    property = accounts(:property)
+    owner = @user.family.financial_entities.create!(name: "Property owner", kind: "personal")
+    @user.family.property_ownership_periods.create!(property_account: property, financial_entity: owner,
+      share_bps: 10_000, start_on: Date.new(2026, 7, 1))
+    receipt = @user.family.receipts.create!(user: @user, name: "House supplies",
+      property_account: property, purchased_on: Date.new(2026, 8, 12),
+      recorded_amount: 25, amount_currency: "AUD", tax_category_code: "rental_repairs",
+      file: fixture_file_upload("profile_image.png", "image/png"))
+
+    get tax_evidence_path(financial_year: 2026, financial_entity_id: owner.id)
+
+    assert_response :success
+    assert_select "h2", text: "Property ownership reference"
+    assert_select "li", text: /Property owner: 100% · [A-Z]*\$25\.00/
+    assert_select "a[href='#{receipts_path(receipt_id: receipt.id, anchor: "receipt-#{receipt.id}")}']", text: "House supplies"
+  end
 end
