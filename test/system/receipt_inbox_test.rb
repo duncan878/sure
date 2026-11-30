@@ -70,9 +70,19 @@ class ReceiptInboxTest < ApplicationSystemTestCase
       context.font = "48px sans-serif";
       context.fillText("TEST RECEIPT", 30, 100);
       window.testReceiptCamera = source;
+      window.testCameraRequests = [];
       Object.defineProperty(navigator, "mediaDevices", {
         configurable: true,
-        value: { getUserMedia: async () => source.captureStream(1) }
+        value: {
+          getUserMedia: async (constraints) => {
+            window.testCameraRequests.push(constraints);
+            return source.captureStream(1);
+          },
+          enumerateDevices: async () => [
+            { kind: "videoinput", deviceId: "ultra", label: "Ultra wide" },
+            { kind: "videoinput", deviceId: "main", label: "Main rear" }
+          ]
+        }
       });
       Object.defineProperty(HTMLVideoElement.prototype, "videoWidth", { configurable: true, get: () => 640 });
       Object.defineProperty(HTMLVideoElement.prototype, "videoHeight", { configurable: true, get: () => 960 });
@@ -84,6 +94,10 @@ class ReceiptInboxTest < ApplicationSystemTestCase
     JS
 
     click_button "Take photo in Sure"
+    assert_selector "[data-receipt-camera-target='panel']:not([hidden])"
+    assert_selector "[data-receipt-camera-target='cameraChoice']:not([hidden])"
+    find("#receipt-camera-select").select("Main rear")
+    assert_equal "main", page.evaluate_script("window.testCameraRequests.at(-1).video.deviceId.exact")
     assert_selector "[data-receipt-camera-target='panel']:not([hidden])"
     click_button "Use this photo"
     assert_text "Photo ready. Tap Save receipt below."

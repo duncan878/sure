@@ -10,6 +10,8 @@ export default class extends Controller {
     "panel",
     "status",
     "preview",
+    "cameraChoice",
+    "cameraSelect",
   ];
 
   static values = {
@@ -19,6 +21,9 @@ export default class extends Controller {
     unavailable: String,
     notReady: String,
     noPhotoReturned: String,
+    currentCamera: String,
+    cameraNumber: String,
+    uploading: String,
   };
 
   connect() {
@@ -51,6 +56,14 @@ export default class extends Controller {
   }
 
   async start() {
+    await this.openCamera();
+  }
+
+  async changeCamera() {
+    await this.openCamera(this.cameraSelectTarget.value);
+  }
+
+  async openCamera(deviceId) {
     if (!navigator.mediaDevices?.getUserMedia) {
       this.statusTarget.textContent = this.unavailableValue;
       return;
@@ -63,7 +76,9 @@ export default class extends Controller {
       this.stream = await navigator.mediaDevices.getUserMedia({
         audio: false,
         video: {
-          facingMode: { ideal: "environment" },
+          ...(deviceId
+            ? { deviceId: { exact: deviceId } }
+            : { facingMode: { ideal: "environment" } }),
           width: { ideal: 1920 },
           height: { ideal: 2560 },
         },
@@ -74,9 +89,39 @@ export default class extends Controller {
       if (this.stream !== stream) return;
       this.panelTarget.hidden = false;
       this.statusTarget.textContent = "";
+      await this.showCameraChoices(stream);
     } catch {
       this.stopStream();
       this.statusTarget.textContent = this.unavailableValue;
+    }
+  }
+
+  async showCameraChoices(stream) {
+    if (!navigator.mediaDevices.enumerateDevices) return;
+
+    try {
+      const devices = (await navigator.mediaDevices.enumerateDevices()).filter(
+        (device) => device.kind === "videoinput" && device.deviceId,
+      );
+      if (this.stream !== stream || devices.length < 2) return;
+
+      const currentId = stream.getVideoTracks()[0]?.getSettings().deviceId;
+      const options = devices.map(
+        (device, index) =>
+          new Option(
+            device.label || `${this.cameraNumberValue} ${index + 1}`,
+            device.deviceId,
+            false,
+            device.deviceId === currentId,
+          ),
+      );
+      if (!devices.some((device) => device.deviceId === currentId)) {
+        options.unshift(new Option(this.currentCameraValue, "", true, true));
+      }
+      this.cameraSelectTarget.replaceChildren(...options);
+      this.cameraChoiceTarget.hidden = false;
+    } catch {
+      this.cameraChoiceTarget.hidden = true;
     }
   }
 
@@ -146,6 +191,11 @@ export default class extends Controller {
     this.showSelection();
   }
 
+  showUploadStatus() {
+    if (this.cameraFileTarget.files.length || this.existingFileTarget.files.length)
+      this.statusTarget.textContent = this.uploadingValue;
+  }
+
   disconnect() {
     clearTimeout(this.cameraReturnTimer);
     this.stopStream();
@@ -197,5 +247,6 @@ export default class extends Controller {
     this.stream = null;
     this.videoTarget.srcObject = null;
     this.panelTarget.hidden = true;
+    this.cameraChoiceTarget.hidden = true;
   }
 }
