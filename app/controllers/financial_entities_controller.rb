@@ -4,7 +4,8 @@ class FinancialEntitiesController < ApplicationController
   before_action :require_non_guest!, except: %i[index show]
 
   def index
-    @entities = Current.family.financial_entities.order(:name)
+    @entities = Current.family.financial_entities.includes(:sole_trader_tax_owner).order(:name).load
+    @personal_entities = @entities.select { |entity| entity.kind == "personal" }
     @entity_tags = FinancialEntity::TagBackfill.entity_tags(Current.family).alphabetically
     @accounts = Current.user.accessible_accounts.order(:name)
     @property_accounts = @accounts.select { |account| account.accountable_type == "Property" }
@@ -48,6 +49,6 @@ class FinancialEntitiesController < ApplicationController
   private
 
     def entity_params
-      params.require(:financial_entity).permit(:name, :kind)
+      params.require(:financial_entity).permit(:name, :kind, :sole_trader_tax_owner_id)
     end
 end

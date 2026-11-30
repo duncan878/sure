@@ -6,7 +6,7 @@ class Receipt::BankReconciliationTest < ActiveSupport::TestCase
   setup do
     @user = users(:family_admin)
     @family = @user.family
-    @entity = @family.financial_entities.create!(name: "BallCraft", kind: "business")
+    @entity = @family.financial_entities.create!(name: "Workshop", kind: "business")
     File.open(file_fixture("profile_image.png")) do |file|
       @receipt = @family.receipts.create!(
         user: @user, name: "Workshop supplies", purchased_on: Date.new(2026, 7, 8),

@@ -10,7 +10,7 @@ class Receipt::InboxReconcilerTest < ActiveSupport::TestCase
   end
 
   test "matches a confirmed receipt when its bank transaction arrives later" do
-    business = @user.family.financial_entities.create!(name: "BallCraft", kind: "business")
+    business = @user.family.financial_entities.create!(name: "Workshop", kind: "business")
     category = categories(:food_and_drink)
     receipt = create_receipt(user: @user, financial_entity: business, category:)
     entry = create_transaction(account: @account, name: "BUNNINGS-WAREHOUSE", date: @date + 2.days,

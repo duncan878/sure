@@ -32,6 +32,38 @@ class FinancialEntitiesControllerTest < ActionDispatch::IntegrationTest
     assert_response :not_found
   end
 
+  test "records a business individual tax owner without changing account ownership or activity" do
+    individual = @user.family.financial_entities.create!(name: "Alex", kind: "personal")
+    account = accounts(:depository)
+    original_owner = account.owner_financial_entity_id
+    original_activity = account.financial_entity_id
+
+    patch financial_entity_path(@entity), params: {
+      financial_entity: { name: @entity.name, kind: "business", sole_trader_tax_owner_id: individual.id }
+    }
+
+    assert_redirected_to financial_entities_path
+    assert_equal individual, @entity.reload.sole_trader_tax_owner
+    account.reload
+    assert_equal [ original_owner, original_activity ],
+      [ account.owner_financial_entity_id, account.financial_entity_id ]
+
+    get financial_entities_path
+    assert_select "select[name='financial_entity[sole_trader_tax_owner_id]'] option[selected][value='#{individual.id}']"
+    assert_select "p", text: /Sole trader result belongs with Alex's individual tax return/
+  end
+
+  test "does not accept another family's individual as a business tax owner" do
+    other = users(:empty).family.financial_entities.create!(name: "Other person", kind: "personal")
+
+    patch financial_entity_path(@entity), params: {
+      financial_entity: { sole_trader_tax_owner_id: other.id }
+    }
+
+    assert_redirected_to financial_entities_path
+    assert_nil @entity.reload.sole_trader_tax_owner
+  end
+
   test "rejects invalid financial year" do
     get financial_entity_path(@entity, financial_year: "invalid")
 

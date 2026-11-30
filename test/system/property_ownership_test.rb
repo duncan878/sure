@@ -6,7 +6,7 @@ class PropertyOwnershipTest < ApplicationSystemTestCase
   end
 
   test "records a property's legal owner share from financial entity settings" do
-    owner = @user.family.financial_entities.create!(name: "Duncan legal owner", kind: "personal")
+    owner = @user.family.financial_entities.create!(name: "Alex legal owner", kind: "personal")
     page.current_window.resize_to(390, 844)
 
     visit financial_entities_path

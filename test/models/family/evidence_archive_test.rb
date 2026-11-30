@@ -103,7 +103,7 @@ class Family::EvidenceArchiveTest < ActiveSupport::TestCase
 
   test "ownership history survives an archive round trip after its property is mapped" do
     source_property = accounts(:property)
-    owner = @source.financial_entities.create!(name: "Duncan owner", kind: "personal")
+    owner = @source.financial_entities.create!(name: "Alex owner", kind: "personal")
     period = @source.property_ownership_periods.create!(
       property_account: source_property, financial_entity: owner, share_bps: 5000,
       start_on: Date.new(2020, 1, 1), source_ref: "Synthetic title reference")
@@ -128,7 +128,7 @@ class Family::EvidenceArchiveTest < ActiveSupport::TestCase
       assert_equal 1, restored[:ownership_periods_created]
       imported = @target.property_ownership_periods.find(period.id)
       assert_equal target_property, imported.property_account
-      assert_equal "Duncan owner", imported.financial_entity.name
+      assert_equal "Alex owner", imported.financial_entity.name
       assert_equal 5000, imported.share_bps
       assert_equal Date.new(2020, 1, 1), imported.start_on
       assert_equal "Synthetic title reference", imported.source_ref

@@ -30,6 +30,8 @@ en:
       add: Add entity
       name: Name
       kind: Type
+      sole_trader_tax_owner: Sole trader individual tax return
+      sole_trader_tax_owner_summary: "Sole trader result belongs with %{owner}'s individual tax return."
       kinds:
         personal: Personal
         business: Business

@@ -55,8 +55,8 @@ class Rule::ActionTest < ActiveSupport::TestCase
   end
 
   test "set_transaction_financial_entity fills activity while preserving manual overrides and account ownership" do
-    owner = @family.financial_entities.create!(name: "Duncan", kind: "personal")
-    business = @family.financial_entities.create!(name: "BallCraft", kind: "business")
+    owner = @family.financial_entities.create!(name: "Alex", kind: "personal")
+    business = @family.financial_entities.create!(name: "Workshop", kind: "business")
     other = @family.financial_entities.create!(name: "Household", kind: "household")
     @account.update!(owner_financial_entity: owner, financial_entity: owner)
     @txn2.update!(financial_entity: other)
@@ -64,7 +64,7 @@ class Rule::ActionTest < ActiveSupport::TestCase
     action = Rule::Action.new(rule: @transaction_rule,
       action_type: "set_transaction_financial_entity", value: business.id)
 
-    assert_equal "BallCraft", action.value_display
+    assert_equal "Workshop", action.value_display
     assert_equal 1, action.apply(@rule_scope)
 
     assert_equal business, @txn1.reload.financial_entity
@@ -75,7 +75,7 @@ class Rule::ActionTest < ActiveSupport::TestCase
   end
 
   test "set_transaction_financial_entity can override an entity only when explicitly reapplied" do
-    business = @family.financial_entities.create!(name: "BallCraft", kind: "business")
+    business = @family.financial_entities.create!(name: "Workshop", kind: "business")
     other = @family.financial_entities.create!(name: "Household", kind: "household")
     @txn1.update!(financial_entity: other)
     @txn1.lock_attr!(:financial_entity_id)

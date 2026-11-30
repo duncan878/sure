@@ -210,9 +210,9 @@ class Family::DataExporterTest < ActiveSupport::TestCase
   end
 
   test "receipt index links original evidence and separates activity from payment ownership" do
-    owner = @family.financial_entities.create!(name: "Duncan", kind: "personal")
+    owner = @family.financial_entities.create!(name: "Alex", kind: "personal")
     household = @family.financial_entities.create!(name: "Household", kind: "household")
-    activity = @family.financial_entities.create!(name: "BallCraft", kind: "business")
+    activity = @family.financial_entities.create!(name: "Workshop", kind: "business")
     account = @family.accounts.create!(
       name: "Personal card", accountable: CreditCard.new, balance: 0, currency: "AUD",
       financial_entity: household, owner_financial_entity: owner
@@ -256,7 +256,7 @@ class Family::DataExporterTest < ActiveSupport::TestCase
       assert_equal "'=BUNNINGS", row["name"]
       assert_equal "2026-07-12", row["purchased_on"]
       assert_equal "2026", row["financial_year_start"]
-      assert_equal "BallCraft", row["activity_entity"]
+      assert_equal "Workshop", row["activity_entity"]
       assert_equal "Test Category", row["receipt_category"]
       assert_equal "", row["activity_category"]
       assert_equal accounts(:property).id, row["property_account_id"]
@@ -265,7 +265,7 @@ class Family::DataExporterTest < ActiveSupport::TestCase
       assert_equal "Test Category", pending_row["receipt_category"]
       assert_equal "Test Category", pending_row["activity_category"]
       assert_equal "Personal card", row["payment_account"]
-      assert_equal "Duncan", row["payment_account_owner_entity"]
+      assert_equal "Alex", row["payment_account_owner_entity"]
       assert_equal transaction.id, row["linked_transaction_id"]
       assert_equal "42.35", row["recorded_total"]
       assert_equal "3.85", row["gst_printed_aud"]
@@ -288,9 +288,9 @@ class Family::DataExporterTest < ActiveSupport::TestCase
       entity_row = entity_rows.find { |item| item["transaction_id"] == transaction.id }
       assert_equal "2026", entity_row["financial_year_start"]
       assert_equal "Personal card", entity_row["payment_account"]
-      assert_equal "Duncan", entity_row["payment_account_owner_entity"]
+      assert_equal "Alex", entity_row["payment_account_owner_entity"]
       assert_equal "Household", entity_row["account_default_activity_entity"]
-      assert_equal "BallCraft", entity_row["activity_entity"]
+      assert_equal "Workshop", entity_row["activity_entity"]
       assert_equal "transaction", entity_row["activity_entity_source"]
       assert_equal receipt.id, entity_row["receipt_ids"]
       assert_includes entity_row["evidence_paths"], "evidence/receipts/#{receipt.id}"
@@ -777,13 +777,13 @@ class Family::DataExporterTest < ActiveSupport::TestCase
   end
 
   test "exports financial entity rule actions by name with a reference" do
-    entity = @family.financial_entities.create!(name: "BallCraft", kind: "business")
+    entity = @family.financial_entities.create!(name: "Workshop", kind: "business")
     @rule.actions.create!(action_type: "set_transaction_financial_entity", value: entity.id)
 
     operand = @exporter.send(:resolve_action_operand, @rule.actions.last)
 
-    assert_equal "BallCraft", operand[:value]
-    assert_equal({ type: "FinancialEntity", id: entity.id, name: "BallCraft" }, operand[:value_ref])
+    assert_equal "Workshop", operand[:value]
+    assert_equal({ type: "FinancialEntity", id: entity.id, name: "Workshop" }, operand[:value_ref])
   end
 
   test "rule operand lookup skips name fallback for stale UUID values" do

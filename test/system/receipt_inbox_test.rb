@@ -115,11 +115,11 @@ class ReceiptInboxTest < ApplicationSystemTestCase
 
   test "shows gross property shares on a phone without changing receipt activity" do
     property = accounts(:property)
-    duncan = @user.family.financial_entities.create!(name: "Duncan", kind: "personal")
-    milly = @user.family.financial_entities.create!(name: "Milly", kind: "personal")
-    @user.family.property_ownership_periods.create!(property_account: property, financial_entity: duncan,
+    alex = @user.family.financial_entities.create!(name: "Alex", kind: "personal")
+    sam = @user.family.financial_entities.create!(name: "Sam", kind: "personal")
+    @user.family.property_ownership_periods.create!(property_account: property, financial_entity: alex,
       share_bps: 6000, start_on: Date.new(2026, 7, 1))
-    @user.family.property_ownership_periods.create!(property_account: property, financial_entity: milly,
+    @user.family.property_ownership_periods.create!(property_account: property, financial_entity: sam,
       share_bps: 4000, start_on: Date.new(2026, 7, 1))
     receipt = File.open(Rails.root.join("test/fixtures/files/profile_image.png")) do |file|
       @user.family.receipts.create!(user: @user, name: "House supplies", property_account: property,
@@ -132,8 +132,8 @@ class ReceiptInboxTest < ApplicationSystemTestCase
 
     within "article", text: "House supplies" do
       assert_text "Property ownership reference"
-      assert_text "Duncan: 60% · AUD $6.01"
-      assert_text "Milly: 40% · AUD $4.00"
+      assert_text "Alex: 60% · AUD $6.01"
+      assert_text "Sam: 40% · AUD $4.00"
       assert_text "Gross ownership reference only"
     end
     assert_nil receipt.reload.financial_entity_id

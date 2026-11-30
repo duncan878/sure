@@ -42,11 +42,11 @@ class ReceiptsControllerTest < ActionDispatch::IntegrationTest
 
   test "shows a gross ownership reference only for confirmed receipt facts" do
     property = accounts(:property)
-    duncan = @user.family.financial_entities.create!(name: "Duncan", kind: "personal")
-    milly = @user.family.financial_entities.create!(name: "Milly", kind: "personal")
-    @user.family.property_ownership_periods.create!(property_account: property, financial_entity: duncan,
+    alex = @user.family.financial_entities.create!(name: "Alex", kind: "personal")
+    sam = @user.family.financial_entities.create!(name: "Sam", kind: "personal")
+    @user.family.property_ownership_periods.create!(property_account: property, financial_entity: alex,
       share_bps: 6000, start_on: Date.new(2026, 7, 1))
-    @user.family.property_ownership_periods.create!(property_account: property, financial_entity: milly,
+    @user.family.property_ownership_periods.create!(property_account: property, financial_entity: sam,
       share_bps: 4000, start_on: Date.new(2026, 7, 1))
     receipt = @user.family.receipts.create!(user: @user, name: "House supplies", property_account: property,
       purchased_on: Date.new(2026, 7, 2), recorded_amount: BigDecimal("10.01"), amount_currency: "AUD",
@@ -55,15 +55,15 @@ class ReceiptsControllerTest < ActionDispatch::IntegrationTest
     get receipts_path
 
     assert_response :success
-    assert_select "#unmatched-receipts article", text: /Duncan: 60% · AUD \$6\.01/
-    assert_select "#unmatched-receipts article", text: /Milly: 40% · AUD \$4\.00/
+    assert_select "#unmatched-receipts article", text: /Alex: 60% · AUD \$6\.01/
+    assert_select "#unmatched-receipts article", text: /Sam: 40% · AUD \$4\.00/
     assert_select "#unmatched-receipts article", text: /Gross ownership reference only/
 
     receipt.update!(purchased_on: nil, suggested_purchased_on: Date.new(2026, 7, 2))
     get receipts_path
 
     assert_select "#unmatched-receipts article", text: /Confirm the purchase date to use the ownership shares/
-    assert_select "#unmatched-receipts article", text: /Duncan: 60% · AUD \$6\.01/, count: 0
+    assert_select "#unmatched-receipts article", text: /Alex: 60% · AUD \$6\.01/, count: 0
   end
 
   test "does not show property owner shares when the receipt user cannot access the property account" do
@@ -190,25 +190,25 @@ class ReceiptsControllerTest < ActionDispatch::IntegrationTest
 
   test "searches only owned receipt names, notes, suggestions, and purchase dates" do
     first = @user.family.receipts.create!(
-      user: @user, name: "Fuel", notes: "BallCraft travel", purchased_on: Date.new(2026, 7, 5),
+      user: @user, name: "Fuel", notes: "Workshop travel", purchased_on: Date.new(2026, 7, 5),
       file: fixture_file_upload("profile_image.png", "image/png")
     )
     second = @user.family.receipts.create!(
-      user: @user, name: "image.png", suggested_name: "BallCraft hardware",
+      user: @user, name: "image.png", suggested_name: "Workshop hardware",
       suggested_purchased_on: Date.new(2026, 7, 5),
       file: fixture_file_upload("profile_image.png", "image/png")
     )
     other_user = users(:empty)
     other_user.family.receipts.create!(
-      user: other_user, name: "BallCraft private",
+      user: other_user, name: "Workshop private",
       file: fixture_file_upload("profile_image.png", "image/png")
     )
 
-    get receipts_path(receipt_query: "BallCraft")
+    get receipts_path(receipt_query: "Workshop")
     assert_response :success
     assert_select "#unmatched-receipts h2", text: /\(2\)/
     assert_select "#unmatched-receipts article", count: 2
-    assert_select "article", text: /BallCraft private/, count: 0
+    assert_select "article", text: /Workshop private/, count: 0
 
     get receipts_path(receipt_query: "2026-07-05")
     assert_select "#unmatched-receipts article", count: 2
@@ -217,8 +217,8 @@ class ReceiptsControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "filters receipt evidence by activity entity and review tag" do
-    personal = @user.family.financial_entities.create!(name: "Duncan", kind: "personal")
-    business = @user.family.financial_entities.create!(name: "BallCraft", kind: "business")
+    personal = @user.family.financial_entities.create!(name: "Alex", kind: "personal")
+    business = @user.family.financial_entities.create!(name: "Workshop", kind: "business")
     transaction = transactions(:one)
     transaction.entry.account.update!(financial_entity: personal)
     review_tag = @user.family.tags.create!(name: "Tax: Review")
@@ -264,7 +264,7 @@ class ReceiptsControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "keeps receipt filters when searching transactions and saving details" do
-    entity = @user.family.financial_entities.create!(name: "BallCraft", kind: "business")
+    entity = @user.family.financial_entities.create!(name: "Workshop", kind: "business")
     review_tag = @user.family.tags.create!(name: "Tax: Review")
     receipt = @user.family.receipts.create!(
       user: @user, name: "Business invoice", financial_entity: entity, tags: [ review_tag ],
@@ -735,8 +735,8 @@ class ReceiptsControllerTest < ActionDispatch::IntegrationTest
   test "matching an allocated receipt carries its entity onto a personal payment account expense" do
     account = accounts(:depository)
     transaction = transactions(:one)
-    personal = @user.family.financial_entities.create!(name: "Duncan", kind: "personal")
-    business = @user.family.financial_entities.create!(name: "BallCraft", kind: "business")
+    personal = @user.family.financial_entities.create!(name: "Alex", kind: "personal")
+    business = @user.family.financial_entities.create!(name: "Workshop", kind: "business")
     account.update!(owner_financial_entity: personal, financial_entity: personal)
     receipt = @user.family.receipts.create!(
       user: @user, name: "Business supplies", financial_entity: business,
@@ -757,8 +757,8 @@ class ReceiptsControllerTest < ActionDispatch::IntegrationTest
 
   test "matching refuses conflicting expense entities without moving the receipt" do
     transaction = transactions(:one)
-    personal = @user.family.financial_entities.create!(name: "Duncan", kind: "personal")
-    business = @user.family.financial_entities.create!(name: "BallCraft", kind: "business")
+    personal = @user.family.financial_entities.create!(name: "Alex", kind: "personal")
+    business = @user.family.financial_entities.create!(name: "Workshop", kind: "business")
     transaction.update!(financial_entity: personal)
     receipt = @user.family.receipts.create!(
       user: @user, name: "Business supplies", financial_entity: business,
@@ -775,8 +775,8 @@ class ReceiptsControllerTest < ActionDispatch::IntegrationTest
 
   test "receipt inbox shows the linked transaction allocation after a transaction page edit" do
     transaction = transactions(:one)
-    personal = @user.family.financial_entities.create!(name: "Duncan", kind: "personal")
-    business = @user.family.financial_entities.create!(name: "BallCraft", kind: "business")
+    personal = @user.family.financial_entities.create!(name: "Alex", kind: "personal")
+    business = @user.family.financial_entities.create!(name: "Workshop", kind: "business")
     receipt = @user.family.receipts.create!(
       user: @user, name: "Linked evidence", financial_entity: personal,
       matched_transaction: transaction, file: fixture_file_upload("profile_image.png", "image/png")
@@ -786,7 +786,7 @@ class ReceiptsControllerTest < ActionDispatch::IntegrationTest
     get receipts_path
 
     assert_response :success
-    assert_select "article", text: /Linked evidence.*BallCraft/m
+    assert_select "article", text: /Linked evidence.*Workshop/m
     assert_select "form[action='#{receipt_path(receipt)}'] select[name='receipt[financial_entity_id]'] option[value='#{business.id}'][selected]"
 
     patch receipt_path(receipt), params: { receipt: { financial_entity_id: personal.id } }
@@ -796,7 +796,7 @@ class ReceiptsControllerTest < ActionDispatch::IntegrationTest
   test "matched receipt uses the account default when the transaction has no override" do
     account = accounts(:depository)
     transaction = transactions(:one)
-    personal = @user.family.financial_entities.create!(name: "Duncan", kind: "personal")
+    personal = @user.family.financial_entities.create!(name: "Alex", kind: "personal")
     account.update!(financial_entity: personal)
     receipt = @user.family.receipts.create!(
       user: @user, name: "Linked evidence", matched_transaction: transaction,
@@ -806,7 +806,7 @@ class ReceiptsControllerTest < ActionDispatch::IntegrationTest
     get receipts_path
 
     assert_response :success
-    assert_select "article", text: /Linked evidence.*Duncan/m
+    assert_select "article", text: /Linked evidence.*Alex/m
     assert_select "form[action='#{receipt_path(receipt)}'] select[name='receipt[financial_entity_id]'] option[value=''][selected]", text: /Use account default/
     assert_nil transaction.reload.financial_entity_id
   end
@@ -852,8 +852,8 @@ class ReceiptsControllerTest < ActionDispatch::IntegrationTest
   test "changing a matched receipt's entity updates activity but not payment account ownership" do
     account = accounts(:depository)
     transaction = transactions(:one)
-    personal = @user.family.financial_entities.create!(name: "Duncan", kind: "personal")
-    business = @user.family.financial_entities.create!(name: "BallCraft", kind: "business")
+    personal = @user.family.financial_entities.create!(name: "Alex", kind: "personal")
+    business = @user.family.financial_entities.create!(name: "Workshop", kind: "business")
     account.update!(owner_financial_entity: personal)
     transaction.update!(financial_entity: personal)
     receipt = @user.family.receipts.create!(

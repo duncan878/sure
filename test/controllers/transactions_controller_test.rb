@@ -303,8 +303,8 @@ class TransactionsControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "prefills a manual expense from an unmatched receipt and links it after saving" do
-    personal_entity = @user.family.financial_entities.create!(name: "Duncan", kind: "personal")
-    entity = @user.family.financial_entities.create!(name: "BallCraft", kind: "business")
+    personal_entity = @user.family.financial_entities.create!(name: "Alex", kind: "personal")
+    entity = @user.family.financial_entities.create!(name: "Workshop", kind: "business")
     accounts(:depository).update!(owner_financial_entity: personal_entity, financial_entity: personal_entity)
     receipt = @user.family.receipts.create!(
       user: @user, name: "Workshop supplies", purchased_on: Date.new(2026, 7, 8),

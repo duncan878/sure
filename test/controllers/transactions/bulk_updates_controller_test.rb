@@ -38,9 +38,9 @@ class Transactions::BulkUpdatesControllerTest < ActionDispatch::IntegrationTest
 
   test "bulk assigns an activity entity without changing account ownership and can restore account defaults" do
     account = accounts(:depository)
-    owner = @user.family.financial_entities.create!(name: "Duncan", kind: "personal")
+    owner = @user.family.financial_entities.create!(name: "Alex", kind: "personal")
     household = @user.family.financial_entities.create!(name: "Household", kind: "household")
-    business = @user.family.financial_entities.create!(name: "BallCraft", kind: "business")
+    business = @user.family.financial_entities.create!(name: "Workshop", kind: "business")
     account.update!(owner_financial_entity: owner, financial_entity: household)
     entry = create_transaction(account: account, name: "Equipment")
     receipt = @user.family.receipts.create!(user: @user, name: "Equipment receipt", matched_transaction: entry.transaction,
@@ -84,7 +84,7 @@ class Transactions::BulkUpdatesControllerTest < ActionDispatch::IntegrationTest
     account.account_shares.find_by!(user: users(:family_member)).update!(permission: "read_write")
     allowed = create_transaction(account: account, name: "Shared expense")
     private_entry = create_transaction(account: accounts(:other_asset), name: "Private expense")
-    entity = @user.family.financial_entities.create!(name: "BallCraft", kind: "business")
+    entity = @user.family.financial_entities.create!(name: "Workshop", kind: "business")
 
     sign_in users(:family_member)
     post transactions_bulk_update_url, params: {

@@ -34,8 +34,20 @@
             <%= form_with url: financial_entity_path(entity), method: :patch, scope: :financial_entity, class: "flex flex-wrap gap-2" do |form| %>
               <%= form.text_field :name, value: entity.name, aria: { label: t("sure_family.entities.name") }, required: true, class: "grow rounded-lg border border-secondary bg-container text-primary p-2" %>
               <%= form.select :kind, FinancialEntity::KINDS.map { |kind| [t("sure_family.entities.kinds.#{kind}"), kind] }, { selected: entity.kind }, class: "rounded-lg border border-secondary bg-container text-primary p-2" %>
+              <% if entity.kind == "business" %>
+                <div class="w-full sm:w-auto">
+                  <%= form.label :sole_trader_tax_owner_id, t("sure_family.entities.sole_trader_tax_owner"), class: "block text-sm text-secondary" %>
+                  <%= form.select :sole_trader_tax_owner_id,
+                    [[t("sure_family.entities.unassigned"), ""]] + @personal_entities.map { |owner| [owner.name, owner.id] },
+                    { selected: entity.sole_trader_tax_owner_id },
+                    class: "w-full rounded-lg border border-secondary bg-container text-primary p-2" %>
+                </div>
+              <% end %>
               <%= render DS::Button.new(text: t("sure_family.entities.save_assignment"), type: :submit) %>
             <% end %>
+          <% end %>
+          <% if entity.kind == "business" && entity.sole_trader_tax_owner %>
+            <p class="text-sm text-secondary"><%= t("sure_family.entities.sole_trader_tax_owner_summary", owner: entity.sole_trader_tax_owner.name) %></p>
           <% end %>
           <% fy_start = Date.new(Date.current.month >= 7 ? Date.current.year : Date.current.year - 1, 7, 1) %>
           <%= link_to t("sure_family.entities.overview"), financial_entity_path(entity), class: "text-sm text-primary underline mr-3" %>

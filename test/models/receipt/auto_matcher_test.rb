@@ -10,8 +10,8 @@ class Receipt::AutoMatcherTest < ActiveSupport::TestCase
   end
 
   test "links a unique confirmed expense and carries its activity entity without changing account ownership" do
-    owner = @user.family.financial_entities.create!(name: "Duncan", kind: "personal")
-    business = @user.family.financial_entities.create!(name: "BallCraft", kind: "business")
+    owner = @user.family.financial_entities.create!(name: "Alex", kind: "personal")
+    business = @user.family.financial_entities.create!(name: "Workshop", kind: "business")
     @account.update!(financial_entity: owner, owner_financial_entity: owner)
     entry = create_transaction(account: @account, name: "BUNNINGS-WAREHOUSE", date: @date + 2.days,
       amount: 27.45, currency: "USD")
@@ -91,7 +91,7 @@ class Receipt::AutoMatcherTest < ActiveSupport::TestCase
 
   test "leaves conflicting entity allocations for manual review" do
     household = @user.family.financial_entities.create!(name: "Household", kind: "household")
-    business = @user.family.financial_entities.create!(name: "BallCraft", kind: "business")
+    business = @user.family.financial_entities.create!(name: "Workshop", kind: "business")
     entry = create_transaction(account: @account, name: "Bunnings Warehouse", date: @date,
       amount: 27.45, currency: "USD")
     entry.transaction.update!(financial_entity: household)

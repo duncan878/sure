@@ -2890,18 +2890,18 @@ class Family::DataImporterTest < ActiveSupport::TestCase
   end
 
   test "imports financial entity rule actions against an existing entity" do
-    entity = @family.financial_entities.create!(name: "BallCraft", kind: "business")
+    entity = @family.financial_entities.create!(name: "Workshop", kind: "business")
     ndjson = build_ndjson([
       {
         type: "Rule",
         version: 1,
         data: {
-          name: "BallCraft expenses",
+          name: "Workshop expenses",
           resource_type: "transaction",
           active: true,
           conditions: [ { condition_type: "transaction_name", operator: "like", value: "supplier" } ],
-          actions: [ { action_type: "set_transaction_financial_entity", value: "BallCraft",
-            value_ref: { type: "FinancialEntity", id: SecureRandom.uuid, name: "BallCraft" } } ]
+          actions: [ { action_type: "set_transaction_financial_entity", value: "Workshop",
+            value_ref: { type: "FinancialEntity", id: SecureRandom.uuid, name: "Workshop" } } ]
         }
       }
     ])
@@ -2910,7 +2910,7 @@ class Family::DataImporterTest < ActiveSupport::TestCase
       Family::DataImporter.new(@family, ndjson).import!
     end
 
-    action = @family.rules.find_by!(name: "BallCraft expenses").actions.sole
+    action = @family.rules.find_by!(name: "Workshop expenses").actions.sole
     assert_equal entity.id, action.value
   end
 

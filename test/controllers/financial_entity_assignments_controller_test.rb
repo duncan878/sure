@@ -21,7 +21,7 @@ class FinancialEntityAssignmentsControllerTest < ActionDispatch::IntegrationTest
   test "account owner, activity default, and transaction override remain separate" do
     account = accounts(:depository)
     transaction = transactions(:one)
-    owner_entity = @user.family.financial_entities.create!(name: "Duncan", kind: "personal")
+    owner_entity = @user.family.financial_entities.create!(name: "Alex", kind: "personal")
 
     patch account_financial_entity_path(account), params: {
       financial_entity_id: @entity.id, owner_financial_entity_id: owner_entity.id
@@ -58,7 +58,7 @@ class FinancialEntityAssignmentsControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "backfills unassigned records from an existing entity tag and keeps the tags" do
-    tag = @user.family.tags.create!(name: "Entity: BallCraft")
+    tag = @user.family.tags.create!(name: "Entity: Workshop")
     transaction = transactions(:one)
     transaction.tags << tag
     receipt = @user.family.receipts.create!(user: @user, name: "Workshop invoice",
@@ -66,7 +66,7 @@ class FinancialEntityAssignmentsControllerTest < ActionDispatch::IntegrationTest
 
     get financial_entities_path
     assert_select "form[action='#{assign_financial_entities_from_tag_path}']"
-    assert_select "select[name=tag_id] option", text: "Entity: BallCraft"
+    assert_select "select[name=tag_id] option", text: "Entity: Workshop"
 
     post assign_financial_entities_from_tag_path, params: { tag_id: tag.id, financial_entity_id: @entity.id }
 
@@ -85,8 +85,8 @@ class FinancialEntityAssignmentsControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "tag backfill overrides account defaults but skips explicit assignments and ambiguous tags" do
-    tag = @user.family.tags.create!(name: "Entity: BallCraft")
-    another_tag = @user.family.tags.create!(name: "Entity: Duncan")
+    tag = @user.family.tags.create!(name: "Entity: Workshop")
+    another_tag = @user.family.tags.create!(name: "Entity: Alex")
     existing_entity = @user.family.financial_entities.create!(name: "Personal", kind: "personal")
     account = accounts(:depository)
     account.update!(financial_entity: existing_entity)
@@ -116,7 +116,7 @@ class FinancialEntityAssignmentsControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "tag backfill rejects a tag or entity from another family" do
-    tag = @user.family.tags.create!(name: "Entity: BallCraft")
+    tag = @user.family.tags.create!(name: "Entity: Workshop")
     other_family = users(:empty).family
     foreign_tag = other_family.tags.create!(name: "Entity: Private")
     foreign_entity = other_family.financial_entities.create!(name: "Private", kind: "personal")
@@ -132,7 +132,7 @@ class FinancialEntityAssignmentsControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "tag backfill cannot change transactions outside the user's account permissions" do
-    tag = @user.family.tags.create!(name: "Entity: BallCraft")
+    tag = @user.family.tags.create!(name: "Entity: Workshop")
     transaction = accounts(:credit_card).entries.create!(name: "Read-only card expense",
       date: Date.current, amount: 25, currency: "USD", entryable: Transaction.new).transaction
     transaction.tags << tag
