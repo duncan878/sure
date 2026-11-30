@@ -3,6 +3,7 @@ class Receipt < ApplicationRecord
   class ActivityAllocationNotAuthorized < StandardError; end
   class EntityConflict < StandardError; end
   class CategoryConflict < StandardError; end
+  class TaxCategoryConflict < StandardError; end
 
   MAX_FILE_SIZE = 10.megabytes
   ALLOWED_CONTENT_TYPES = Transaction::ALLOWED_CONTENT_TYPES
@@ -18,11 +19,13 @@ class Receipt < ApplicationRecord
   has_one_attached :file
 
   before_validation :normalize_amount_currency
+  before_validation :normalize_tax_category_code
 
   validates :name, presence: true
   validates :recorded_amount, numericality: { greater_than: 0, less_than: 1_000_000_000_000 }, allow_nil: true
   validates :gst_shown_amount_aud, numericality: { greater_than_or_equal_to: 0, less_than: 1_000_000_000_000 }, allow_nil: true
   validates :deductible_use_percentage, numericality: { greater_than_or_equal_to: 0, less_than_or_equal_to: 100 }, allow_nil: true
+  validates :tax_category_code, inclusion: { in: TaxCategory::CODES }, allow_nil: true
   validate :amount_currency_is_supported
   validate :gst_does_not_exceed_aud_total
   validate :file_is_present_and_supported
@@ -70,6 +73,10 @@ class Receipt < ApplicationRecord
 
   def activity_category_id
     matched_transaction ? matched_transaction.category_id : category_id
+  end
+
+  def activity_tax_category_code
+    matched_transaction ? matched_transaction.tax_category_code : tax_category_code
   end
 
   def activity_financial_entity_override_id
@@ -124,6 +131,7 @@ class Receipt < ApplicationRecord
       end
 
       entry.entryable.financial_entity = financial_entity
+      entry.entryable.tax_category_code = tax_category_code
       receipt_tag_ids = family.tags.where(id: tag_ids).pluck(:id)
       entry.entryable.tag_ids = (entry.entryable.tag_ids + receipt_tag_ids).uniq
       entry.entryable.extra = (entry.entryable.extra || {}).merge("created_from_receipt_id" => id)
@@ -137,13 +145,16 @@ class Receipt < ApplicationRecord
   end
 
   def update_details_and_activity(attributes, user:, tags: nil)
+    attributes[:tax_category_code] = attributes[:tax_category_code].presence if attributes.key?(:tax_category_code)
     with_lock do
-      transaction = matched_transaction if attributes.key?(:financial_entity) || attributes.key?(:category)
+      transaction = matched_transaction if attributes.key?(:financial_entity) || attributes.key?(:category) || attributes.key?(:tax_category_code)
       transaction.lock! if transaction
       activity_entity_changed = transaction && attributes.key?(:financial_entity) &&
         attributes[:financial_entity]&.id != transaction.financial_entity_id
       activity_category_changed = transaction && attributes.key?(:category) && attributes[:category]&.id != transaction.category_id
-      if activity_entity_changed || activity_category_changed
+      activity_tax_category_changed = transaction && attributes.key?(:tax_category_code) &&
+        attributes[:tax_category_code] != transaction.tax_category_code
+      if activity_entity_changed || activity_category_changed || activity_tax_category_changed
         account = transaction.entry&.account
         unless user.family_id == family_id && account && AccountPolicy.new(user, account).permits?(:annotate)
           raise ActivityAllocationNotAuthorized
@@ -161,6 +172,7 @@ class Receipt < ApplicationRecord
           transaction.update!(category: category)
           transaction.lock_attr!(:category_id)
         end
+        transaction.update!(tax_category_code: tax_category_code) if activity_tax_category_changed
       end
       saved
     end
@@ -182,6 +194,9 @@ class Receipt < ApplicationRecord
       if category && transaction.category_id && category_id != transaction.category_id && transaction.locked?(:category_id)
         raise CategoryConflict
       end
+      if tax_category_code && transaction.tax_category_code && tax_category_code != transaction.tax_category_code
+        raise TaxCategoryConflict
+      end
 
       if financial_entity && !transaction.financial_entity
         transaction.update!(financial_entity: financial_entity)
@@ -191,6 +206,7 @@ class Receipt < ApplicationRecord
         transaction.update!(category: category) if transaction.category_id != category_id
         transaction.lock_attr!(:category_id)
       end
+      transaction.update!(tax_category_code: tax_category_code) if tax_category_code && !transaction.tax_category_code
       new_tags = family.tags.where(id: tag_ids).where.not(id: transaction.tag_ids).to_a
       if new_tags.any?
         transaction.tags << new_tags
@@ -205,6 +221,10 @@ class Receipt < ApplicationRecord
 
     def normalize_amount_currency
       self.amount_currency = amount_currency.to_s.strip.upcase
+    end
+
+    def normalize_tax_category_code
+      self.tax_category_code = tax_category_code.presence
     end
 
     def amount_currency_is_supported

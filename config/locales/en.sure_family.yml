@@ -172,7 +172,7 @@ en:
       reconcile_bank_payment: Reconcile payment
       bank_reconciliation_saved: Receipt and expense reconciled with the imported payment.
       bank_reconciliation_unavailable: This manual expense cannot be reconciled automatically. Check that it has no splits, transfers, other receipts, or extra attachments.
-      bank_reconciliation_conflict: The bank transaction already has a different entity, category, or merchant. Review those allocations before reconciling.
+      bank_reconciliation_conflict: The bank transaction already has a different entity, category, tax evidence category, or merchant. Review those allocations before reconciling.
       reconciled_to_bank: Reconciled to imported payment
       reconciled_match_locked: This reconciled receipt must stay linked to its imported payment.
       bank_reconciliation_audit: "This manual expense was reconciled. Its original amount was %{currency} %{amount}; it is now excluded and has a zero balance effect."
@@ -216,3 +216,59 @@ en:
       extract_again: Read receipt again
       likely_matches: Possible matches — confirm the right transaction
       confirm_match: Match
+    tax:
+      title: Tax evidence category
+      review_queue: Tax review queue
+      unclassified: Not classified yet
+      help: "For collecting evidence only. Confirm the correct 2026–27 return treatment before claiming or lodging."
+      recorded: "Tax evidence category: %{category}"
+      saved: Tax evidence category saved.
+      match_conflict: This receipt and transaction have different tax evidence categories. Review them before matching.
+      groups:
+        individual_income: Individual income
+        individual_deduction: Individual deductions
+        sole_trader: Sole trader business
+        rental_expense: Rental property expenses
+        specialist_review: Separate or specialist review
+      categories:
+        employment_income: Salary and wages
+        interest_income: Interest income
+        dividend_income: Dividend income
+        rental_income: Rental income
+        capital_gains: Capital gains or losses
+        trust_distribution: Trust distribution received
+        other_income: Other individual income
+        work_car: Work-related car expenses
+        work_travel: Work-related travel expenses
+        work_clothing: Work-related clothing and laundry
+        work_self_education: Work-related self-education
+        other_work: Other work-related expenses
+        interest_deduction: Interest deductions
+        dividend_deduction: Dividend deductions
+        gifts: Gifts or donations
+        tax_affairs: Cost of managing tax affairs
+        other_deduction: Other individual deductions
+        business_sales: Business sales or service income
+        business_stock: Stock purchases and cost of sales
+        business_contractors: Contractors and commissions
+        business_super: Employer superannuation expenses
+        business_bad_debts: Bad debts
+        business_lease: Lease expenses
+        business_rent: Business rent
+        business_interest: Business interest
+        business_depreciation: Business depreciation or asset claim
+        business_vehicle: Business motor vehicle expenses
+        business_repairs: Business repairs and maintenance
+        business_other: Other business expenses or income
+        rental_interest: Rental interest
+        rental_rates: Rental council rates or land tax
+        rental_agent_fees: Rental agent fees or commission
+        rental_repairs: Rental repairs and maintenance
+        rental_borrowing: Rental borrowing expenses
+        rental_depreciation: Rental decline in value
+        rental_capital_works: Rental capital works
+        rental_other: Other rental expenses
+        trust_review: Trust item for accountant review
+        smsf_review: SMSF item for accountant or auditor review
+        capital_cost: Capital asset or cost-base item
+        private: Private or non-claimable

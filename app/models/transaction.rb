@@ -7,6 +7,8 @@ class Transaction < ApplicationRecord
   belongs_to :financial_entity, optional: true
   has_many :receipts, foreign_key: :transaction_id, inverse_of: :matched_transaction, dependent: :nullify
   validate :financial_entity_belongs_to_family
+  validates :tax_category_code, inclusion: { in: TaxCategory::CODES }, allow_nil: true
+  before_validation { self.tax_category_code = tax_category_code.presence }
 
   def effective_financial_entity
     financial_entity || entry&.account&.financial_entity
@@ -779,6 +781,9 @@ class Transaction < ApplicationRecord
         pending_transaction = pending_entry.entryable
         if pending_transaction.is_a?(Transaction) && posted_tx.financial_entity_id.nil? && pending_transaction.financial_entity_id.present?
           tx_attrs[:financial_entity_id] = pending_transaction.financial_entity_id
+        end
+        if pending_transaction.is_a?(Transaction) && posted_tx.tax_category_code.nil? && pending_transaction.tax_category_code.present?
+          tx_attrs[:tax_category_code] = pending_transaction.tax_category_code
         end
 
         posted_tx.update!(tx_attrs) if tx_attrs.any?

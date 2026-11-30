@@ -33,6 +33,19 @@ class Family::DataImporterTest < ActiveSupport::TestCase
     assert_equal "Depository", account.accountable_type
   end
 
+  test "round trips a transaction tax evidence category" do
+    source = Family.create!(name: "Source Tax Family", currency: "AUD", locale: "en", date_format: "%Y-%m-%d")
+    account = source.accounts.create!(name: "Source account", balance: 0, currency: "AUD",
+      accountable: Depository.new)
+    account.entries.create!(name: "Workshop supplies", date: Date.new(2026, 7, 1),
+      amount: 42, currency: "AUD", entryable: Transaction.new(tax_category_code: "business_repairs"))
+
+    Family::DataImporter.new(@family, full_export_ndjson(source)).import!
+
+    assert_equal "business_repairs", @family.accounts.find_by!(name: "Source account")
+      .entries.find_by!(name: "Workshop supplies").transaction.tax_category_code
+  end
+
   test "round trips loan terms through full export" do
     source_family = Family.create!(name: "Source Loan Family", currency: "EUR", locale: "en", date_format: "%Y-%m-%d")
     source_family.accounts.create!(

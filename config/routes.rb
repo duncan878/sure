@@ -488,6 +488,7 @@ Rails.application.routes.draw do
   resources :property_ownership_periods, only: %i[create update destroy]
   patch "accounts/:id/financial_entity", to: "financial_entity_assignments#account", as: :account_financial_entity
   patch "transactions/:id/financial_entity", to: "financial_entity_assignments#transaction", as: :transaction_financial_entity
+  patch "transactions/:id/tax_category", to: "tax_classifications#transaction", as: :transaction_tax_category
   resources :receipts, only: %i[index create update] do
     post :extract, on: :member
     get :extraction_status, on: :member

@@ -2,6 +2,9 @@
 
 <div class="space-y-6">
   <p class="text-sm text-secondary"><%= t("sure_family.receipts.description") %></p>
+  <% if @tax_review_tag %>
+    <p><%= link_to t("sure_family.tax.review_queue"), receipts_path(tag_id: @tax_review_tag.id), class: "text-sm text-primary underline" %></p>
+  <% end %>
 
   <section class="bg-container rounded-xl shadow-border-xs p-4 space-y-3">
     <h2 class="text-primary font-medium"><%= t("sure_family.receipts.capture") %></h2>
@@ -66,6 +69,7 @@
           <%= render "receipts/category_field", form: form, selected_id: nil, field_id: "new_receipt_category_id" %>
           <%= render "receipts/property_field", form: form, selected_id: nil %>
           <%= render "receipts/tax_evidence_fields", form: form, receipt: nil %>
+          <%= render "receipts/tax_category_field", form: form, selected_code: nil %>
           <div>
             <%= form.label :financial_entity_id, t("sure_family.entities.title"), class: "block text-sm text-secondary" %>
             <%= form.select :financial_entity_id, [[t("sure_family.entities.unassigned"), ""]] + @entities.map { |entity| [entity.name, entity.id] }, {}, class: "w-full rounded-lg border border-secondary bg-container text-primary p-2" %>

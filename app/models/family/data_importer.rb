@@ -1033,6 +1033,7 @@ class Family::DataImporter
         transaction ||= Transaction.new
         transaction.assign_attributes(
           category_id: new_category_id,
+          tax_category_code: data["tax_category_code"],
           merchant_id: new_merchant_id,
           kind: data["kind"] || "standard"
         )

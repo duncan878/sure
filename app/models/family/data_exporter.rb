@@ -2,17 +2,17 @@ require "zip"
 require "csv"
 
 class Family::DataExporter
-  EXPORT_VERSION = 2
+  EXPORT_VERSION = 3
   TRANSACTIONS_CSV_HEADERS = [ "date", "account_name", "amount", "name", "category", "tags", "notes", "currency" ].freeze
   RECEIPTS_CSV_HEADERS = %w[
-    receipt_id status name purchased_on suggested_purchased_on financial_year_start activity_entity receipt_category activity_category
+    receipt_id status name purchased_on suggested_purchased_on financial_year_start activity_entity receipt_category activity_category tax_category_code
     property_account_id property
     payment_account payment_account_owner_entity linked_transaction_id recorded_total currency
     suggested_total gst_printed_aud suggested_gst_aud estimated_deductible_use_percent tags notes evidence_path
   ].freeze
   ENTITY_TRANSACTIONS_CSV_HEADERS = %w[
     transaction_id entry_id date financial_year_start payment_account payment_account_owner_entity
-    account_default_activity_entity activity_entity activity_entity_source amount currency name category
+    account_default_activity_entity activity_entity activity_entity_source amount currency name category tax_category_code
     tags notes receipt_ids evidence_paths
   ].freeze
 
@@ -167,6 +167,7 @@ class Family::DataExporter
               receipt.activity_financial_entity&.name,
               receipt.category&.name,
               receipt.activity_category&.name,
+              receipt.activity_tax_category_code,
               receipt.property_account_id,
               receipt.property_account&.name,
               account&.name,
@@ -215,6 +216,7 @@ class Family::DataExporter
               entry.currency,
               entry.name,
               transaction.category&.name,
+              transaction.tax_category_code,
               transaction.tags.map(&:name).sort.join("; "),
               entry.notes,
               receipts.map(&:id).join("; "),
@@ -541,6 +543,7 @@ class Family::DataExporter
           notes: transaction.entry.notes,
           excluded: transaction.entry.excluded,
           category_id: transaction.category_id,
+          tax_category_code: transaction.tax_category_code,
           merchant_id: transaction.merchant_id,
           tag_ids: transaction.tag_ids,
           kind: transaction.kind,

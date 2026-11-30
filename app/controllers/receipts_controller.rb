@@ -52,6 +52,7 @@ class ReceiptsController < ApplicationController
     end
     @categories = Current.family.categories.alphabetically_by_hierarchy.load
     @tags = Current.family.tags.alphabetically.load
+    @tax_review_tag = @tags.find { |tag| tag.name == "Tax: Review" }
     @transactions = @transaction_query.present? ? matching_transactions.load : []
     @suggested_transactions = @unmatched_receipts.index_with do |receipt|
       Receipt::MatchSuggester.call(receipt, Current.annotatable_entries)
@@ -97,7 +98,7 @@ class ReceiptsController < ApplicationController
       attributes[:category] = selected_category if receipt_params.key?(:category_id)
       attributes[:property_account] = selected_property_account if receipt_params.key?(:property_account_id)
       attributes.merge!(receipt_params.slice(:name, :purchased_on, :notes, :recorded_amount, :amount_currency,
-        :gst_shown_amount_aud, :deductible_use_percentage))
+        :gst_shown_amount_aud, :deductible_use_percentage, :tax_category_code).to_h.symbolize_keys)
       tags = selected_tags if receipt_params.key?(:tag_ids)
       if receipt.update_details_and_activity(attributes, user: Current.user, tags:)
         match_details_changed = receipt.saved_changes.keys.intersect?(%w[name purchased_on recorded_amount amount_currency])
@@ -129,6 +130,8 @@ class ReceiptsController < ApplicationController
     redirect_to receipts_return_path, alert: t("sure_family.receipts.entity_match_conflict"), status: :see_other
   rescue Receipt::CategoryConflict
     redirect_to receipts_return_path, alert: t("sure_family.receipts.category_match_conflict"), status: :see_other
+  rescue Receipt::TaxCategoryConflict
+    redirect_to receipts_return_path, alert: t("sure_family.tax.match_conflict"), status: :see_other
   end
 
   def extract
@@ -199,7 +202,7 @@ class ReceiptsController < ApplicationController
 
     def receipt_params
       params.require(:receipt).permit(:name, :purchased_on, :notes, :financial_entity_id, :category_id, :property_account_id, :file, :camera_file, :recorded_amount,
-        :amount_currency, :gst_shown_amount_aud, :deductible_use_percentage, tag_ids: [])
+        :amount_currency, :gst_shown_amount_aud, :deductible_use_percentage, :tax_category_code, tag_ids: [])
     end
 
     def selected_tags

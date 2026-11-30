@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_11_30_040000) do
+ActiveRecord::Schema[8.1].define(version: 2026_11_30_050000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pgcrypto"
@@ -2158,8 +2158,10 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_30_040000) do
     t.decimal "deductible_use_percentage", precision: 5, scale: 2
     t.uuid "category_id"
     t.uuid "property_account_id"
+    t.string "tax_category_code"
     t.index ["category_id"], name: "index_receipts_on_category_id"
     t.index ["family_id", "created_at"], name: "index_receipts_on_family_id_and_created_at"
+    t.index ["family_id", "tax_category_code"], name: "index_receipts_on_family_id_and_tax_category_code"
     t.index ["family_id", "transaction_id"], name: "index_receipts_on_family_id_and_transaction_id"
     t.index ["family_id"], name: "index_receipts_on_family_id"
     t.index ["financial_entity_id"], name: "index_receipts_on_financial_entity_id"
@@ -2988,6 +2990,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_30_040000) do
     t.uuid "transfer_id"
     t.datetime "updated_at", null: false
     t.uuid "financial_entity_id"
+    t.string "tax_category_code"
     t.index "(((extra -> 'goal'::text) ->> 'pledge_id'::text))", name: "ix_transactions_extra_goal_pledge_id", unique: true, where: "(((extra -> 'goal'::text) ->> 'pledge_id'::text) IS NOT NULL)"
     t.index ["category_id"], name: "index_transactions_on_category_id"
     t.index ["external_id"], name: "index_transactions_on_external_id"
@@ -2996,6 +2999,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_30_040000) do
     t.index ["investment_activity_label"], name: "index_transactions_on_investment_activity_label"
     t.index ["kind"], name: "index_transactions_on_kind"
     t.index ["merchant_id"], name: "index_transactions_on_merchant_id"
+    t.index ["tax_category_code"], name: "index_transactions_on_tax_category_code"
     t.index ["transfer_id"], name: "index_transactions_on_transfer_id"
   end
 
