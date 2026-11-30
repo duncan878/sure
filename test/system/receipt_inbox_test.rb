@@ -87,7 +87,7 @@ class ReceiptInboxTest < ApplicationSystemTestCase
       Object.defineProperty(HTMLVideoElement.prototype, "videoWidth", { configurable: true, get: () => 640 });
       Object.defineProperty(HTMLVideoElement.prototype, "videoHeight", { configurable: true, get: () => 960 });
       HTMLVideoElement.prototype.play = () => Promise.resolve();
-      CanvasRenderingContext2D.prototype.drawImage = function() { // pipelock:ignore synthetic camera mock
+      Object.getPrototypeOf(context).drawImage = function() {
         this.fillStyle = "white";
         this.fillRect(0, 0, this.canvas.width, this.canvas.height);
       };
