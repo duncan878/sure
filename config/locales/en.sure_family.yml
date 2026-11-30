@@ -101,6 +101,7 @@ en:
       camera_file_ready: File ready. Tap Save receipt below.
       camera_unavailable: Camera unavailable here. Choose an existing photo or use the phone camera app instead.
       camera_not_ready: Camera is not ready yet. Try again.
+      camera_no_photo_returned: No photo was returned by the phone camera. Try Take photo in Sure or choose an existing photo.
       file: Choose existing photo or PDF
       choose_one_file: Choose one option. A receipt image or PDF is required.
       name: Description

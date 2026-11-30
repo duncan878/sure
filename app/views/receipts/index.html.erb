@@ -7,11 +7,13 @@
     <h2 class="text-primary font-medium"><%= t("sure_family.receipts.capture") %></h2>
     <%= form_with url: receipts_path, scope: :receipt, class: "space-y-3", data: {
       controller: "receipt-camera",
+      action: "focus@window->receipt-camera#checkCameraReturn visibilitychange@document->receipt-camera#checkCameraReturn",
       receipt_camera_opening_value: t("sure_family.receipts.camera_opening"),
       receipt_camera_photo_ready_value: t("sure_family.receipts.camera_photo_ready"),
       receipt_camera_file_ready_value: t("sure_family.receipts.camera_file_ready"),
       receipt_camera_unavailable_value: t("sure_family.receipts.camera_unavailable"),
-      receipt_camera_not_ready_value: t("sure_family.receipts.camera_not_ready")
+      receipt_camera_not_ready_value: t("sure_family.receipts.camera_not_ready"),
+      receipt_camera_no_photo_returned_value: t("sure_family.receipts.camera_no_photo_returned")
     } do |form| %>
       <div class="space-y-3">
         <%= render DS::Button.new(text: t("sure_family.receipts.take_photo_in_app"), type: :button,
@@ -32,7 +34,7 @@
           <div class="pt-2">
             <%= form.label :camera_file, t("sure_family.receipts.take_photo"), class: "block text-sm text-secondary" %>
             <%= form.file_field :camera_file, accept: "image/*", capture: "environment", class: "w-full text-primary",
-              data: { receipt_camera_target: "cameraFile", action: "change->receipt-camera#nativeSelected" } %>
+              data: { receipt_camera_target: "cameraFile", action: "click->receipt-camera#nativePickerOpened change->receipt-camera#nativeSelected" } %>
           </div>
         </details>
         <div>

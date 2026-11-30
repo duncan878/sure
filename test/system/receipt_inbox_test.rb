@@ -88,6 +88,21 @@ class ReceiptInboxTest < ApplicationSystemTestCase
     assert_operator receipt.file.blob.byte_size, :<, 1.megabyte
   end
 
+  test "explains when the phone camera returns without a photo" do
+    page.current_window.resize_to(390, 844)
+    visit receipts_path
+    page.execute_script(<<~JS)
+      sessionStorage.setItem("sure-receipt-camera-pending", String(Date.now()));
+      window.location.reload();
+    JS
+
+    assert_text "No photo was returned by the phone camera. Try Take photo in Sure or choose an existing photo."
+    find("summary", text: "Use phone camera app instead").click
+    attach_file "Take photo", Rails.root.join("test/fixtures/files/profile_image.png")
+    assert_text "Photo ready. Tap Save receipt below."
+    assert_no_text "No photo was returned by the phone camera."
+  end
+
   test "shows local OCR suggestions without refreshing the receipt inbox" do
     receipt = File.open(Rails.root.join("test/fixtures/files/profile_image.png")) do |file|
       @user.family.receipts.create!(

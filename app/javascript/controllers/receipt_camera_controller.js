@@ -1,5 +1,7 @@
 import { Controller } from "@hotwired/stimulus";
 
+const pendingCameraKey = "sure-receipt-camera-pending";
+
 export default class extends Controller {
   static targets = [
     "cameraFile",
@@ -16,7 +18,37 @@ export default class extends Controller {
     fileReady: String,
     unavailable: String,
     notReady: String,
+    noPhotoReturned: String,
   };
+
+  connect() {
+    const openedAt = Number(sessionStorage.getItem(pendingCameraKey));
+    if (openedAt && Date.now() - openedAt < 5 * 60 * 1000) {
+      sessionStorage.removeItem(pendingCameraKey);
+      if (this.cameraFileTarget.files.length === 0)
+        this.showCameraReturnStatus();
+    } else if (openedAt) {
+      sessionStorage.removeItem(pendingCameraKey);
+    }
+  }
+
+  nativePickerOpened() {
+    this.nativePickerPending = true;
+    sessionStorage.setItem(pendingCameraKey, String(Date.now()));
+  }
+
+  checkCameraReturn() {
+    if (!this.nativePickerPending || document.visibilityState !== "visible")
+      return;
+
+    clearTimeout(this.cameraReturnTimer);
+    this.cameraReturnTimer = setTimeout(() => {
+      if (!this.nativePickerPending) return;
+      this.nativePickerPending = false;
+      sessionStorage.removeItem(pendingCameraKey);
+      this.showCameraReturnStatus();
+    }, 1000);
+  }
 
   async start() {
     if (!navigator.mediaDevices?.getUserMedia) {
@@ -97,10 +129,14 @@ export default class extends Controller {
   }
 
   nativeSelected() {
+    this.nativePickerPending = false;
+    clearTimeout(this.cameraReturnTimer);
+    sessionStorage.removeItem(pendingCameraKey);
     this.clearPreview();
     if (this.cameraFileTarget.files.length > 0)
       this.existingFileTarget.value = "";
-    this.showSelection();
+    if (this.cameraFileTarget.files.length > 0) this.showSelection();
+    else this.showCameraReturnStatus();
   }
 
   existingSelected() {
@@ -111,6 +147,7 @@ export default class extends Controller {
   }
 
   disconnect() {
+    clearTimeout(this.cameraReturnTimer);
     this.stopStream();
     this.clearPreview();
   }
@@ -148,6 +185,11 @@ export default class extends Controller {
     } else {
       this.statusTarget.textContent = "";
     }
+  }
+
+  showCameraReturnStatus() {
+    if (this.existingFileTarget.files.length > 0) this.showSelection();
+    else this.statusTarget.textContent = this.noPhotoReturnedValue;
   }
 
   stopStream() {
