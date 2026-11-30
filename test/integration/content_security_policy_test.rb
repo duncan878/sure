@@ -123,9 +123,10 @@ class ContentSecurityPolicyTest < ActionDispatch::IntegrationTest
   test "sends the permissions policy as Permissions-Policy as well as Feature-Policy" do
     get new_session_url
 
-    assert_includes response.headers["Feature-Policy"], "camera 'none'"
+    assert_includes response.headers["Feature-Policy"], "camera 'self'"
     permissions = response.headers["Permissions-Policy"].split(", ")
-    %w[camera microphone geolocation usb payment fullscreen].each do |feature|
+    assert_includes permissions, "camera=(self)"
+    %w[microphone geolocation usb payment fullscreen].each do |feature|
       assert_includes permissions, "#{feature}=()"
     end
   end

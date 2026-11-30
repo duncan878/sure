@@ -3,9 +3,8 @@
 # Define an application-wide HTTP permissions policy. For further
 # information see: https://developers.google.com/web/updates/2018/06/feature-policy
 #
-# This app never uses camera/microphone/usb/geolocation/payment/fullscreen
-# APIs (verified by grepping app/javascript for their JS entry points), so
-# those are locked to :none.
+# Receipt capture uses the camera on the same origin. Other device APIs remain
+# disabled.
 #
 # WebAuthn/passkeys (app/javascript/controllers/webauthn_*_controller.js) are
 # deliberately NOT restricted here: this Rails version's PermissionsPolicy
@@ -16,13 +15,13 @@
 # raises NoMethodError for any symbol outside its fixed DIRECTIVES map.
 #
 # Rails only sends this policy as the legacy Feature-Policy header, which
-# Firefox and Safari ignore, so the same list also goes out as
-# Permissions-Policy (each feature disabled with an empty allowlist).
-disabled_features = %i[camera microphone geolocation usb payment fullscreen]
+# Firefox and Safari ignore, so send matching Permissions-Policy directives.
+disabled_features = %i[microphone geolocation usb payment fullscreen]
 
 Rails.application.config.permissions_policy do |policy|
+  policy.camera :self
   disabled_features.each { |feature| policy.public_send(feature, :none) }
 end
 
 Rails.application.config.action_dispatch.default_headers["Permissions-Policy"] =
-  disabled_features.map { |feature| "#{feature}=()" }.join(", ")
+  ([ "camera=(self)" ] + disabled_features.map { |feature| "#{feature}=()" }).join(", ")
