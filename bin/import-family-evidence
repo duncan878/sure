@@ -1,0 +1,18 @@
+#!/usr/bin/env ruby
+
+require_relative "../config/environment"
+require "zip"
+
+unless ARGV.length.in?(3..4)
+  abort "Usage: bin/import-family-evidence TARGET_FAMILY_ID TARGET_USER_ID SURE_EXPORT_ZIP [SURE_IMPORT_SESSION_ID]"
+end
+
+family = Family.find(ARGV.fetch(0))
+user = family.users.find(ARGV.fetch(1))
+path = ARGV.fetch(2)
+import_session = family.import_sessions.find(ARGV.fetch(3)) if ARGV[3]
+
+Zip::File.open(path) do |zipfile|
+  result = Family::EvidenceArchive.new(family).import_from(zipfile, user: user, import_session: import_session)
+  puts JSON.pretty_generate(result)
+end

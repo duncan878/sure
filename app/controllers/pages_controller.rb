@@ -1,5 +1,6 @@
 class PagesController < ApplicationController
   include Periodable
+  include FinancialYearSelectable
 
   # Per-widget dashboard layout guardrails. Deterministic defaults the masonry
   # packer reads; users may override a grow widget's height via presets.
@@ -46,6 +47,14 @@ class PagesController < ApplicationController
   def dashboard
     if Current.user&.ui_layout_intro?
       redirect_to chats_path and return
+    end
+
+    if params[:financial_entity_id].present?
+      @entity = Current.family.financial_entities.find(params[:financial_entity_id])
+      @report = FinancialEntity::FinancialYearReport.new(entity: @entity, user: Current.user, start_year: selected_financial_year)
+      @owned_accounts = Current.user.accessible_accounts.where(owner_financial_entity_id: @entity.id).order(:name)
+      @breadcrumbs = [ [ t("breadcrumbs.home"), root_path ], [ t("breadcrumbs.dashboard"), nil ] ]
+      return render :entity_dashboard
     end
 
     @balance_sheet = Current.family.balance_sheet

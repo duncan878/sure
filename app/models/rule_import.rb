@@ -309,6 +309,10 @@ class RuleImport < Import
         return find_or_create_category(value).id
       end
 
+      if action_type == "set_transaction_financial_entity"
+        return family.financial_entities.find_by(name: value)&.id || value
+      end
+
       # Map merchant names to UUIDs
       if action_type == "set_transaction_merchant"
         return find_or_create_merchant(value).id

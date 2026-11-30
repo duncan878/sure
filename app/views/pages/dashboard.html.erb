@@ -10,6 +10,7 @@
     </div>
 
     <div class="flex items-center gap-2">
+      <%= render "financial_entities/selector", url: root_path, selected_entity_id: nil %>
       <% if accessible_accounts.any? %>
         <% if @customizing_dashboard %>
           <%= render DS::Link.new(
@@ -54,6 +55,19 @@
           class: "rounded-full lg:hidden"
         ) %>
     </div>
+  </div>
+<% end %>
+
+<% unless Current.user.guest? %>
+  <div class="mb-4 lg:hidden">
+    <%= render DS::Link.new(
+      text: t("sure_family.receipts.capture"),
+      icon: "camera",
+      variant: :outline,
+      href: receipts_path,
+      frame: :_top,
+      full_width: true
+    ) %>
   </div>
 <% end %>
 

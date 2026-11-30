@@ -1,0 +1,39 @@
+#!/bin/sh
+set -eu
+LC_ALL=C
+export LC_ALL
+
+root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+compose="$root/compose.family-dev.yml"
+umask 077
+mkdir -p "$root/backups"
+backup_dir=$(mktemp -d "$root/backups/$(date -u +%Y-%m-%d_%H%M%S).XXXXXX")
+
+docker compose -f "$compose" exec -T db pg_dump -U sure_dev -d sure_family_dev -Fc > "$backup_dir/db.dump"
+docker compose -f "$compose" exec -T db psql -U sure_dev -d sure_family_dev -X -q -c \
+  "COPY (SELECT id, family_id, name, color FROM tags ORDER BY id) TO STDOUT WITH CSV" > "$backup_dir/tags.csv"
+docker compose -f "$compose" exec -T db psql -U sure_dev -d sure_family_dev -X -q -c \
+  "COPY (SELECT id, tag_id, taggable_type, taggable_id FROM taggings ORDER BY id) TO STDOUT WITH CSV" > "$backup_dir/taggings.csv"
+docker compose -f "$compose" exec -T -e LC_ALL=C web tar -C /rails/storage -czf - . > "$backup_dir/storage.tar.gz"
+cp "$root/.env" "$backup_dir/.env"
+cp "$compose" "$backup_dir/compose.family-dev.yml"
+source_commit=$(docker compose -f "$compose" exec -T web printenv BUILD_COMMIT_SHA)
+case "$source_commit" in
+  ''|*[!0-9a-f]*) echo "Running development image has no valid source commit" >&2; exit 1 ;;
+esac
+if [ "${#source_commit}" -ne 40 ]; then
+  echo "Running development image has no valid source commit" >&2
+  exit 1
+fi
+printf '%s\n' "$source_commit" > "$backup_dir/source-commit.txt"
+
+docker compose -f "$compose" exec -T db pg_restore -l < "$backup_dir/db.dump" > /dev/null
+tar -tzf "$backup_dir/storage.tar.gz" > /dev/null
+(
+  cd "$backup_dir"
+  shasum -a 256 db.dump tags.csv taggings.csv storage.tar.gz .env compose.family-dev.yml source-commit.txt > SHA256SUMS
+)
+
+"$root/bin/verify-family-dev-backup" "$backup_dir"
+
+printf 'Development backup: %s\n' "$backup_dir"

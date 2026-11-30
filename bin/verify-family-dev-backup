@@ -1,0 +1,130 @@
+#!/bin/sh
+set -eu
+LC_ALL=C
+export LC_ALL
+
+root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+compose="$root/compose.family-dev.yml"
+backup_dir=${1:?Usage: bin/verify-family-dev-backup BACKUP_DIRECTORY}
+backup_dir=$(CDPATH= cd -- "$backup_dir" && pwd)
+restore_db="sure_family_restore_check_$$"
+restore_storage=$(mktemp -d "${TMPDIR:-/tmp}/sure-family-storage-restore.XXXXXX")
+
+cleanup() {
+  docker compose -f "$compose" exec -T db dropdb -U sure_dev --if-exists "$restore_db" >/dev/null 2>&1 || true
+  rm -rf "$restore_storage"
+}
+trap cleanup EXIT HUP INT TERM
+
+(cd "$backup_dir" && shasum -a 256 -c SHA256SUMS)
+source_commit=$(cat "$backup_dir/source-commit.txt")
+case "$source_commit" in
+  ''|*[!0-9a-f]*) echo "Backup has no valid source commit" >&2; exit 1 ;;
+esac
+if [ "${#source_commit}" -ne 40 ]; then
+  echo "Backup has no valid source commit" >&2
+  exit 1
+fi
+
+docker compose -f "$compose" exec -T db createdb -U sure_dev "$restore_db"
+docker compose -f "$compose" exec -T db pg_restore -U sure_dev --no-owner --no-acl -d "$restore_db" < "$backup_dir/db.dump"
+
+if [ -f "$backup_dir/tags.csv" ] || [ -f "$backup_dir/taggings.csv" ]; then
+  if [ ! -f "$backup_dir/tags.csv" ] || [ ! -f "$backup_dir/taggings.csv" ]; then
+    echo "Backup has an incomplete tag evidence snapshot" >&2
+    exit 1
+  fi
+  docker compose -f "$compose" exec -T db psql -U sure_dev -d "$restore_db" -X -q -c \
+    "COPY (SELECT id, family_id, name, color FROM tags ORDER BY id) TO STDOUT WITH CSV" > "$restore_storage/tags.csv"
+  docker compose -f "$compose" exec -T db psql -U sure_dev -d "$restore_db" -X -q -c \
+    "COPY (SELECT id, tag_id, taggable_type, taggable_id FROM taggings ORDER BY id) TO STDOUT WITH CSV" > "$restore_storage/taggings.csv"
+  if ! cmp -s "$backup_dir/tags.csv" "$restore_storage/tags.csv" ||
+     ! cmp -s "$backup_dir/taggings.csv" "$restore_storage/taggings.csv"; then
+    echo "Restored tags or tag assignments differ from the backup snapshot" >&2
+    exit 1
+  fi
+fi
+
+tables=$(docker compose -f "$compose" exec -T db psql -U sure_dev -d "$restore_db" -Atc \
+  "SELECT tablename FROM pg_tables WHERE schemaname='public' AND tablename IN ('financial_entities', 'receipts') ORDER BY tablename")
+if [ "$tables" != "$(printf 'financial_entities\nreceipts')" ]; then
+  echo "Restored database is missing financial entity or receipt tables" >&2
+  exit 1
+fi
+
+suggested_name=$(docker compose -f "$compose" exec -T db psql -U sure_dev -d "$restore_db" -Atc \
+  "SELECT column_name FROM information_schema.columns WHERE table_name='receipts' AND column_name='suggested_name'")
+if [ "$suggested_name" != "suggested_name" ]; then
+  echo "Restored database is missing the receipt name suggestion column" >&2
+  exit 1
+fi
+
+migrations=$(docker compose -f "$compose" exec -T db psql -U sure_dev -d "$restore_db" -Atc \
+  "SELECT version FROM schema_migrations WHERE version IN ('20261128000000', '20261128000001', '20261128010000', '20261129000000', '20261129010000', '20261129020000') ORDER BY version")
+if [ "$migrations" != "$(printf '20261128000000\n20261128000001\n20261128010000\n20261129000000\n20261129010000\n20261129020000')" ]; then
+  echo "Restored database is missing a family hub migration" >&2
+  exit 1
+fi
+
+tax_migration=$(docker compose -f "$compose" exec -T db psql -U sure_dev -d "$restore_db" -Atc \
+  "SELECT version FROM schema_migrations WHERE version='20261129030000'")
+tax_columns=$(docker compose -f "$compose" exec -T db psql -U sure_dev -d "$restore_db" -Atc \
+  "SELECT column_name FROM information_schema.columns WHERE table_name='receipts' AND column_name IN ('deductible_use_percentage', 'gst_shown_amount_aud', 'suggested_gst_amount_aud') ORDER BY column_name")
+if [ "$tax_migration" = "20261129030000" ]; then
+  if [ "$tax_columns" != "$(printf 'deductible_use_percentage\ngst_shown_amount_aud\nsuggested_gst_amount_aud')" ]; then
+    echo "Restored database is missing receipt tax evidence columns" >&2
+    exit 1
+  fi
+elif [ -n "$tax_migration" ] || [ -n "$tax_columns" ]; then
+  echo "Restored database has incomplete receipt tax evidence migration" >&2
+  exit 1
+fi
+
+category_migration=$(docker compose -f "$compose" exec -T db psql -U sure_dev -d "$restore_db" -Atc \
+  "SELECT version FROM schema_migrations WHERE version='20261129040000'")
+category_column=$(docker compose -f "$compose" exec -T db psql -U sure_dev -d "$restore_db" -Atc \
+  "SELECT column_name FROM information_schema.columns WHERE table_name='receipts' AND column_name='category_id'")
+category_foreign_key=$(docker compose -f "$compose" exec -T db psql -U sure_dev -d "$restore_db" -Atc \
+  "SELECT count(*) FROM pg_constraint WHERE conrelid='receipts'::regclass AND confrelid='categories'::regclass AND contype='f' AND pg_get_constraintdef(oid) LIKE '%(category_id, family_id)%'")
+if [ "$category_migration" = "20261129040000" ]; then
+  if [ "$category_column" != "category_id" ] || [ "$category_foreign_key" != "1" ]; then
+    echo "Restored database is missing the family-scoped receipt category link" >&2
+    exit 1
+  fi
+elif [ -n "$category_migration" ] || [ -n "$category_column" ] || [ "$category_foreign_key" != "0" ]; then
+  echo "Restored database has incomplete receipt category migration" >&2
+  exit 1
+fi
+
+missing_receipt_files=$(docker compose -f "$compose" exec -T db psql -U sure_dev -d "$restore_db" -Atc \
+  "SELECT count(*) FROM receipts WHERE NOT EXISTS (SELECT 1 FROM active_storage_attachments WHERE record_type='Receipt' AND record_id=receipts.id AND name='file')")
+if [ "$missing_receipt_files" != "0" ]; then
+  echo "Restored database has receipts without file attachments" >&2
+  exit 1
+fi
+
+tar -xzf "$backup_dir/storage.tar.gz" -C "$restore_storage"
+
+docker compose -f "$compose" exec -T db psql -U sure_dev -d "$restore_db" -At -F '|' -c \
+  "SELECT key, checksum FROM active_storage_blobs WHERE service_name = 'local'" > "$restore_storage/blobs.tsv"
+while IFS='|' read -r key checksum; do
+  case "$key" in
+    ''|*[!a-zA-Z0-9]*) echo "Invalid restored storage key" >&2; exit 1 ;;
+  esac
+  first=$(printf '%s' "$key" | cut -c1-2)
+  second=$(printf '%s' "$key" | cut -c3-4)
+  file="$restore_storage/$first/$second/$key"
+  if [ ! -f "$file" ]; then
+    echo "Restored storage is missing a blob" >&2
+    exit 1
+  fi
+  actual_checksum=$(openssl dgst -md5 -binary "$file" | openssl base64 -A)
+  if [ "$actual_checksum" != "$checksum" ]; then
+    echo "Restored blob checksum does not match the database" >&2
+    exit 1
+  fi
+done < "$restore_storage/blobs.tsv"
+
+counts=$(docker compose -f "$compose" exec -T db psql -U sure_dev -d "$restore_db" -Atc \
+  "SELECT 'entities=' || (SELECT count(*) FROM financial_entities) || ', tags=' || (SELECT count(*) FROM tags) || ', taggings=' || (SELECT count(*) FROM taggings) || ', receipts=' || (SELECT count(*) FROM receipts) || ', files=' || (SELECT count(*) FROM active_storage_attachments)")
+printf 'Restore verified: %s\n' "$counts"

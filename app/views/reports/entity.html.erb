@@ -1,0 +1,11 @@
+<% content_for :page_header do %>
+  <div class="flex flex-wrap items-center justify-between gap-3 mb-6">
+    <h1 class="text-xl lg:text-3xl font-medium text-primary"><%= t("reports.index.title") %></h1>
+    <%= render "financial_entities/selector", url: reports_path, selected_entity_id: @entity.id, financial_year: @report.start_year %>
+  </div>
+<% end %>
+
+<%= render "financial_entities/financial_year_overview", entity: @entity, report: @report,
+  year_url: ->(year) { reports_path(financial_entity_id: @entity.id, financial_year: year) } %>
+<%= render "financial_entities/financial_year_breakdown", entity: @entity, report: @report %>
+<%= render "financial_entities/owned_accounts", accounts: @owned_accounts %>

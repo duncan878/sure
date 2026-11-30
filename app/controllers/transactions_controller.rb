@@ -14,9 +14,13 @@ class TransactionsController < ApplicationController
   end
 
   def new
+    @source_receipt = receipt_from_params
+    raise ActiveRecord::RecordNotFound if @source_receipt&.matched_transaction
+
     prefill_params_from_duplicate!
     super
     apply_duplicate_attributes!
+    apply_receipt_attributes!
     set_new_transaction_form_options
   end
 
@@ -119,7 +123,10 @@ class TransactionsController < ApplicationController
   end
 
   def create
-    account = Current.user.accessible_accounts.find_by(id: params.dig(:entry, :account_id))
+    @source_receipt = receipt_from_params
+    account_scope = Current.user.accessible_accounts
+    account_scope = account_scope.manual if @source_receipt
+    account = account_scope.find_by(id: params.dig(:entry, :account_id))
 
     if account.nil?
       @entry = Current.family.entries.new(entry_params)
@@ -140,13 +147,14 @@ class TransactionsController < ApplicationController
     # by the time this one runs. Treat it as a success instead of creating a
     # second, identical entry.
     if idempotency_key && (existing_entry = find_duplicate_manual_entry(account, idempotency_key))
-      respond_with_created_entry(existing_entry)
+      respond_with_created_entry(existing_entry) if receipt_matches_entry?(existing_entry)
       return
     end
 
     @entry = account.entries.new(entry_params_with_idempotency_key(idempotency_key))
 
-    if @entry.save
+    saved = @source_receipt ? @source_receipt.create_manual_expense(@entry) : @entry.save
+    if saved
       @entry.sync_account_later
       @entry.lock_saved_attributes!
       @entry.mark_user_modified!
@@ -169,7 +177,9 @@ class TransactionsController < ApplicationController
     existing_entry = idempotency_key && find_duplicate_manual_entry(account, idempotency_key)
     raise unless existing_entry
 
-    respond_with_created_entry(existing_entry)
+    respond_with_created_entry(existing_entry) if receipt_matches_entry?(existing_entry)
+  rescue Receipt::AlreadyMatched
+    redirect_to receipts_path, alert: t("sure_family.receipts.already_matched"), status: :see_other
   end
 
   def update
@@ -664,6 +674,36 @@ class TransactionsController < ApplicationController
       @entry.entryable.tag_ids = duplicate_source.entryable.tag_ids
     end
 
+    def apply_receipt_attributes!
+      return unless @source_receipt
+
+      @entry.assign_attributes(
+        name: @source_receipt.name,
+        date: @source_receipt.purchased_on,
+        amount: @source_receipt.recorded_amount,
+        currency: @source_receipt.amount_currency,
+        notes: @source_receipt.notes
+      )
+      @entry.entryable.tag_ids = @source_receipt.tag_ids
+      @entry.entryable.category = @source_receipt.category
+    end
+
+    def receipt_from_params
+      return if params[:receipt_id].blank?
+
+      receipts = Current.family.receipts.where(user: Current.user)
+      receipts = receipts.or(Current.family.receipts.where(user_id: nil)) if Current.user.admin?
+      receipts.find(params[:receipt_id])
+    end
+
+    def receipt_matches_entry?(entry)
+      return true unless @source_receipt
+      return true if @source_receipt.reload.transaction_id == entry.entryable_id
+
+      redirect_to receipts_path, alert: t("sure_family.receipts.already_matched"), status: :see_other
+      false
+    end
+
     def set_entry_for_unlock
       transaction = accessible_transactions.find(params[:id])
       @entry = transaction.entry
@@ -738,10 +778,11 @@ class TransactionsController < ApplicationController
 
     def respond_with_created_entry(entry)
       flash[:notice] = t(".created")
+      destination = @source_receipt ? transaction_path(entry) : account_path(entry.account)
 
       respond_to do |format|
-        format.html { redirect_back_or_to account_path(entry.account) }
-        format.turbo_stream { stream_redirect_back_or_to(account_path(entry.account)) }
+        format.html { @source_receipt ? redirect_to(destination) : redirect_back_or_to(destination) }
+        format.turbo_stream { stream_redirect_back_or_to(destination) }
       end
     end
 
@@ -854,7 +895,7 @@ class TransactionsController < ApplicationController
       cleaned_params = params.fetch(:q, {})
               .permit(
                 :start_date, :end_date, :search, :amount,
-                :amount_operator, :active_accounts_only,
+                :amount_operator, :active_accounts_only, :financial_entity_id,
                 accounts: [], account_ids: [],
                 categories: [], merchants: [], types: [], tags: [], status: [], ai_status: [],
                 attachment_status: [], reconcile_status: []

@@ -1,0 +1,46 @@
+<%# locals: (entity:, report:, year_url:) %>
+<div class="space-y-6">
+  <div class="flex flex-wrap items-center justify-between gap-3">
+    <div>
+      <h1 class="text-xl font-medium text-primary"><%= entity.name %></h1>
+      <p class="text-sm text-secondary"><%= t("sure_family.entities.financial_year", start: report.start_year, end: report.start_year + 1) %></p>
+    </div>
+    <div class="flex gap-3 text-sm">
+      <% if report.start_year > 1900 %>
+        <%= link_to t("sure_family.entities.previous_year"), year_url.call(report.start_year - 1), class: "text-primary underline" %>
+      <% end %>
+      <% if report.start_year < 2100 %>
+        <%= link_to t("sure_family.entities.next_year"), year_url.call(report.start_year + 1), class: "text-primary underline" %>
+      <% end %>
+    </div>
+  </div>
+
+  <p class="text-sm text-secondary"><%= t("sure_family.entities.cashflow_note") %></p>
+
+  <section class="grid gap-3 sm:grid-cols-2">
+    <% [
+      [t("sure_family.entities.income"), report.income_money],
+      [t("sure_family.entities.expenses"), report.expense_money],
+      [t("sure_family.entities.net_cashflow"), report.net_money]
+    ].each do |label, amount| %>
+      <div class="bg-container rounded-xl shadow-border-xs p-4">
+        <p class="text-sm text-secondary"><%= label %></p>
+        <p class="text-xl font-medium text-primary privacy-sensitive"><%= format_money(amount) %></p>
+      </div>
+    <% end %>
+    <div class="bg-container rounded-xl shadow-border-xs p-4">
+      <p class="text-sm text-secondary"><%= t("sure_family.entities.transaction_count") %></p>
+      <p class="text-xl font-medium text-primary"><%= report.transaction_count %></p>
+    </div>
+  </section>
+
+  <% if !Current.user.guest? && report.unmatched_receipt_count.positive? %>
+    <p class="text-sm text-secondary">
+      <%= link_to t("sure_family.entities.unmatched_receipts", count: report.unmatched_receipt_count),
+        receipts_path(entity_id: entity.id, financial_year: report.start_year), class: "text-primary underline" %>
+      <%= t("sure_family.entities.unmatched_receipts_note") %>
+    </p>
+  <% end %>
+
+  <p><%= link_to t("sure_family.entities.view_transactions"), transactions_path(q: { financial_entity_id: entity.id, start_date: report.start_date, end_date: report.end_date }), class: "text-primary underline" %></p>
+</div>

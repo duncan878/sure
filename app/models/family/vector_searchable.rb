@@ -37,7 +37,7 @@ module Family::VectorSearchable
 
     return nil unless response.success?
 
-    family_documents.create!(
+    document = family_documents.build(
       filename: filename,
       content_type: Marcel::MimeType.for(name: filename),
       file_size: file_content.bytesize,
@@ -46,6 +46,13 @@ module Family::VectorSearchable
       account_statement: account_statement,
       metadata: metadata || {}
     )
+    document.file.attach(
+      io: StringIO.new(file_content),
+      filename: filename,
+      content_type: document.content_type
+    )
+    document.save!
+    document
   end
 
   def remove_document(family_document)

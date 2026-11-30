@@ -471,6 +471,46 @@ class ActiveStorageAuthorizationTest < ActionDispatch::IntegrationTest
     assert_response :not_found
   end
 
+  test "receipt uploader can open evidence but other families and members cannot" do
+    receipt = @user_a.family.receipts.create!(
+      user: @user_a,
+      name: "Private receipt",
+      file: uploaded_file(filename: "receipt.png", content_type: "image/png", content: "test image bytes")
+    )
+
+    sign_in @user_a
+    get rails_blob_path(receipt.file)
+    assert_response :redirect
+    disk_url = response.location
+    get disk_url
+    assert_response :success
+
+    sign_out @user_a
+    sign_in users(:family_member)
+    get rails_blob_path(receipt.file)
+    assert_response :not_found
+    get disk_url
+    assert_response :not_found
+
+    sign_in @user_b
+    get rails_blob_path(receipt.file)
+    assert_response :not_found
+  end
+
+  test "family admin can recover an orphaned receipt file" do
+    receipt = @user_a.family.receipts.create!(
+      user: @user_a,
+      name: "Recovered receipt",
+      file: uploaded_file(filename: "receipt.png", content_type: "image/png", content: "test image bytes")
+    )
+    receipt.update_column(:user_id, nil)
+
+    sign_in @user_a
+    get rails_blob_path(receipt.file)
+
+    assert_response :redirect
+  end
+
   test "every attachment is either access-checked or intentionally public" do
     # Logos and avatars are not sensitive. Archived exports have no owning family;
     # ArchivedExportsController releases them by download token.

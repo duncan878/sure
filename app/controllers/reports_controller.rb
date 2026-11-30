@@ -1,5 +1,6 @@
 class ReportsController < ApplicationController
   include Periodable
+  include FinancialYearSelectable
 
   SIGN_AGNOSTIC_EXPENSE_KINDS = %w[loan_payment investment_contribution].freeze
 
@@ -26,6 +27,14 @@ class ReportsController < ApplicationController
   # one from before the latest data (it is rebuilt in the background then), and
   # built while the member waits only the first time or on `refresh`.
   def index
+    if params[:financial_entity_id].present?
+      @entity = Current.family.financial_entities.find(params[:financial_entity_id])
+      @report = FinancialEntity::FinancialYearReport.new(entity: @entity, user: Current.user, start_year: selected_financial_year)
+      @owned_accounts = Current.user.accessible_accounts.where(owner_financial_entity_id: @entity.id).order(:name)
+      @breadcrumbs = [ [ t("breadcrumbs.home"), root_path ], [ t("breadcrumbs.reports"), nil ] ]
+      return render :entity
+    end
+
     setup_report_period(show_flash: true)
     refresh = params[:refresh].present?
     served = PageCache.serve(

@@ -10,6 +10,8 @@
         </p>
       </div>
 
+      <%= render "financial_entities/selector", url: reports_path, selected_entity_id: nil %>
+
       <%# Flash messages %>
       <% if flash[:alert].present? %>
         <div class="p-3 rounded-lg bg-destructive-surface text-sm text-destructive">

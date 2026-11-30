@@ -1,0 +1,8 @@
+<%# locals: (form:, selected_id:, field_id:) %>
+<div>
+  <%= form.label :category_id, t("transactions.form.category"), for: field_id, class: "block text-sm text-secondary" %>
+  <%= form.select :category_id,
+    [[t("sure_family.entities.uncategorized"), ""]] + Category::Group.select_options(@categories),
+    { selected: selected_id || "" },
+    id: field_id, class: "w-full rounded-lg border border-secondary bg-container text-primary p-2" %>
+</div>

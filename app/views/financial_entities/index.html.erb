@@ -1,0 +1,152 @@
+<%= content_for :page_title, t("sure_family.entities.title") %>
+
+<div class="space-y-6">
+  <p class="text-sm text-secondary"><%= t("sure_family.entities.description") %></p>
+
+  <% unless Current.user.guest? %>
+    <section class="bg-container rounded-xl shadow-border-xs p-4 space-y-3">
+      <h2 class="text-primary font-medium"><%= t("sure_family.entities.add") %></h2>
+      <%= form_with url: financial_entities_path, scope: :financial_entity, class: "space-y-3" do |form| %>
+        <div>
+          <%= form.label :name, t("sure_family.entities.name"), class: "block text-sm text-secondary" %>
+          <%= form.text_field :name, required: true, class: "w-full rounded-lg border border-secondary bg-container text-primary p-2" %>
+        </div>
+        <div>
+          <%= form.label :kind, t("sure_family.entities.kind"), class: "block text-sm text-secondary" %>
+          <%= form.select :kind, FinancialEntity::KINDS.map { |kind| [t("sure_family.entities.kinds.#{kind}"), kind] }, {}, class: "w-full rounded-lg border border-secondary bg-container text-primary p-2" %>
+        </div>
+        <%= render DS::Button.new(text: t("sure_family.entities.add"), type: :submit) %>
+      <% end %>
+    </section>
+  <% end %>
+
+  <section class="bg-container rounded-xl shadow-border-xs p-4 space-y-3">
+    <h2 class="text-primary font-medium"><%= t("sure_family.entities.title") %></h2>
+    <% if @entities.empty? %>
+      <p class="text-sm text-secondary"><%= t("sure_family.entities.empty") %></p>
+    <% else %>
+      <% @entities.each do |entity| %>
+        <div class="border-b border-primary py-2">
+          <% if Current.user.guest? %>
+            <p class="text-primary font-medium"><%= entity.name %></p>
+            <p class="text-sm text-secondary"><%= t("sure_family.entities.kinds.#{entity.kind}") %></p>
+          <% else %>
+            <%= form_with url: financial_entity_path(entity), method: :patch, scope: :financial_entity, class: "flex flex-wrap gap-2" do |form| %>
+              <%= form.text_field :name, value: entity.name, aria: { label: t("sure_family.entities.name") }, required: true, class: "grow rounded-lg border border-secondary bg-container text-primary p-2" %>
+              <%= form.select :kind, FinancialEntity::KINDS.map { |kind| [t("sure_family.entities.kinds.#{kind}"), kind] }, { selected: entity.kind }, class: "rounded-lg border border-secondary bg-container text-primary p-2" %>
+              <% if entity.kind == "business" %>
+                <div class="w-full sm:w-auto">
+                  <%= form.label :sole_trader_tax_owner_id, t("sure_family.entities.sole_trader_tax_owner"), class: "block text-sm text-secondary" %>
+                  <%= form.select :sole_trader_tax_owner_id,
+                    [[t("sure_family.entities.unassigned"), ""]] + @personal_entities.map { |owner| [owner.name, owner.id] },
+                    { selected: entity.sole_trader_tax_owner_id },
+                    class: "w-full rounded-lg border border-secondary bg-container text-primary p-2" %>
+                </div>
+              <% end %>
+              <%= render DS::Button.new(text: t("sure_family.entities.save_assignment"), type: :submit) %>
+            <% end %>
+          <% end %>
+          <% if entity.kind == "business" && entity.sole_trader_tax_owner %>
+            <p class="text-sm text-secondary"><%= t("sure_family.entities.sole_trader_tax_owner_summary", owner: entity.sole_trader_tax_owner.name) %></p>
+          <% end %>
+          <% fy_start = Date.new(Date.current.month >= 7 ? Date.current.year : Date.current.year - 1, 7, 1) %>
+          <%= link_to t("sure_family.entities.overview"), financial_entity_path(entity), class: "text-sm text-primary underline mr-3" %>
+          <%= link_to t("sure_family.entities.current_fy"), transactions_path(q: { financial_entity_id: entity.id, start_date: fy_start, end_date: fy_start.next_year - 1.day }), class: "text-sm text-primary underline" %>
+        </div>
+      <% end %>
+    <% end %>
+  </section>
+
+  <% if @entity_tags.any? && @entities.any? && !Current.user.guest? %>
+    <section class="bg-container rounded-xl shadow-border-xs p-4 space-y-3">
+      <h2 class="text-primary font-medium"><%= t("sure_family.entities.use_existing_tags") %></h2>
+      <p class="text-sm text-secondary"><%= t("sure_family.entities.tag_backfill_help") %></p>
+      <%= form_with url: assign_financial_entities_from_tag_path, class: "space-y-3" do %>
+        <div>
+          <%= label_tag :tag_id, t("sure_family.entities.source_tag"), class: "block text-sm text-secondary" %>
+          <%= select_tag :tag_id, options_from_collection_for_select(@entity_tags, :id, :name), class: "w-full rounded-lg border border-secondary bg-container text-primary p-2" %>
+        </div>
+        <div>
+          <%= label_tag :financial_entity_id, t("sure_family.entities.target_entity"), class: "block text-sm text-secondary" %>
+          <%= select_tag :financial_entity_id, options_from_collection_for_select(@entities, :id, :name), class: "w-full rounded-lg border border-secondary bg-container text-primary p-2" %>
+        </div>
+        <%= render DS::Button.new(text: t("sure_family.entities.assign_from_tag"), type: :submit) %>
+      <% end %>
+    </section>
+  <% end %>
+
+  <section class="bg-container rounded-xl shadow-border-xs p-4 space-y-3">
+    <h2 class="text-primary font-medium"><%= t("sure_family.entities.account_assignments") %></h2>
+    <% @accounts.each do |account| %>
+      <%= form_with url: account_financial_entity_path(account), method: :patch, class: "border-b border-primary py-3 space-y-2" do %>
+        <p class="text-sm text-primary"><%= account.name %></p>
+        <div class="grid gap-2 sm:grid-cols-2">
+          <div>
+            <%= label_tag "account_owner_entity_#{account.id}", t("sure_family.entities.account_owner"), class: "block text-sm text-secondary" %>
+            <%= select_tag :owner_financial_entity_id,
+              options_for_select([[t("sure_family.entities.unassigned"), ""]] + @entities.map { |entity| [entity.name, entity.id] }, account.owner_financial_entity_id),
+              id: "account_owner_entity_#{account.id}", disabled: !account.permission_for(Current.user).in?([:owner, :full_control]),
+              class: "w-full rounded-lg border border-secondary bg-container text-primary p-2" %>
+          </div>
+          <div>
+            <%= label_tag "account_entity_#{account.id}", t("sure_family.entities.account_default_activity"), class: "block text-sm text-secondary" %>
+            <%= select_tag :financial_entity_id,
+              options_for_select([[t("sure_family.entities.unassigned"), ""]] + @entities.map { |entity| [entity.name, entity.id] }, account.financial_entity_id),
+              id: "account_entity_#{account.id}", disabled: !account.permission_for(Current.user).in?([:owner, :full_control]),
+              class: "w-full rounded-lg border border-secondary bg-container text-primary p-2" %>
+          </div>
+        </div>
+        <div>
+          <% if account.permission_for(Current.user).in?([:owner, :full_control]) %>
+            <%= render DS::Button.new(text: t("sure_family.entities.save_assignment"), type: :submit) %>
+          <% end %>
+        </div>
+      <% end %>
+    <% end %>
+  </section>
+
+  <section id="property-ownership" class="bg-container rounded-xl shadow-border-xs p-4 space-y-3">
+    <h2 class="text-primary font-medium"><%= t("sure_family.property_ownership.title") %></h2>
+    <p class="text-sm text-secondary"><%= t("sure_family.property_ownership.help") %></p>
+    <% if @property_ownership_rows.empty? %>
+      <p class="text-sm text-secondary"><%= t("sure_family.property_ownership.no_properties") %>
+        <%= link_to t("sure_family.property_ownership.add_property"), new_property_path, class: "text-primary underline" %>
+      </p>
+    <% else %>
+      <% @property_ownership_rows.each do |row| %>
+        <article class="border-b border-primary py-3 space-y-3">
+          <h3 class="text-primary font-medium"><%= row[:account].name %></h3>
+          <p class="text-sm text-secondary"><%= t("sure_family.property_ownership.current_total",
+            percentage: number_with_precision(BigDecimal(row[:current_share_bps].to_s) / 100, precision: 2)) %></p>
+          <% if row[:current_share_bps] < 10_000 %>
+            <p class="text-sm text-secondary"><%= t("sure_family.property_ownership.incomplete") %></p>
+          <% end %>
+          <% if row[:periods].empty? %>
+            <p class="text-sm text-secondary"><%= t("sure_family.property_ownership.no_periods") %></p>
+          <% else %>
+            <% row[:periods].each do |period| %>
+              <div class="border-t border-primary pt-3 space-y-2">
+                <% if row[:editable] %>
+                  <%= render "property_ownership_periods/form", period:, account: row[:account] %>
+                  <%= button_to t("sure_family.property_ownership.remove"), property_ownership_period_path(period),
+                    method: :delete, data: { turbo_confirm: t("sure_family.property_ownership.confirm_remove") },
+                    class: "text-sm text-destructive underline" %>
+                <% else %>
+                  <p class="text-sm text-secondary"><%= t("sure_family.property_ownership.period_summary",
+                    owner: period.financial_entity.name, percentage: number_with_precision(period.share_percent, precision: 2),
+                    start: l(period.start_on), finish: period.end_on ? l(period.end_on) : t("sure_family.property_ownership.ongoing")) %></p>
+                <% end %>
+              </div>
+            <% end %>
+          <% end %>
+          <% if row[:editable] && @legal_owner_entities.any? %>
+            <h4 class="text-sm text-primary font-medium"><%= t("sure_family.property_ownership.add") %></h4>
+            <%= render "property_ownership_periods/form", period: PropertyOwnershipPeriod.new, account: row[:account] %>
+          <% elsif @legal_owner_entities.empty? %>
+            <p class="text-sm text-secondary"><%= t("sure_family.property_ownership.no_owners") %></p>
+          <% end %>
+        </article>
+      <% end %>
+    <% end %>
+  </section>
+</div>

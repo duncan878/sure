@@ -60,6 +60,24 @@ class Transaction::MergeWithDuplicateTest < ActiveSupport::TestCase
     assert_nil Entry.find_by(id: pending_id)
   end
 
+  test "preserves entity assignment and matched receipt when pending merges" do
+    entity = @family.financial_entities.create!(name: "Business", kind: "business")
+    @pending_entry.transaction.update!(financial_entity: entity)
+    file = File.open(file_fixture("profile_image.png"))
+    receipt = @family.receipts.create!(
+      user: users(:family_admin), name: "Evidence", matched_transaction: @pending_entry.transaction,
+      file: { io: file, filename: "evidence.png", content_type: "image/png" }
+    )
+
+    assert @pending_entry.transaction.merge_with_duplicate!
+
+    assert_equal entity, @posted_entry.transaction.reload.financial_entity
+    assert_equal @posted_entry.transaction, receipt.reload.matched_transaction
+    assert receipt.file.attached?
+  ensure
+    file&.close
+  end
+
   test "records merged_from_external_id on the surviving posted transaction" do
     @pending_entry.transaction.merge_with_duplicate!
 

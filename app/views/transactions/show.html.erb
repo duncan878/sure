@@ -6,6 +6,14 @@
     </div>
   <% end %>
   <% dialog.with_body do %>
+    <% if (reconciliation = @entry.transaction.extra["receipt_reconciliation"]) %>
+      <div class="mx-4 my-3 p-4 rounded-lg border border-primary bg-surface-inset text-sm text-secondary">
+        <p><%= t("sure_family.receipts.bank_reconciliation_audit", currency: reconciliation["currency"], amount: reconciliation["original_amount"]) %></p>
+        <% if (bank_entry = Current.accessible_entries.find_by(id: reconciliation["target_entry_id"])) %>
+          <%= link_to t("sure_family.receipts.view_bank_payment"), transaction_path(bank_entry), class: "text-primary underline", data: { turbo_frame: "drawer" } %>
+        <% end %>
+      </div>
+    <% end %>
     <%# Potential duplicate alert %>
     <% if @entry.transaction.has_potential_duplicate? %>
       <% potential_match = @entry.transaction.potential_duplicate_entry %>
@@ -185,6 +193,22 @@
 
     <% dialog.with_section(title: t(".attachments")) do %>
       <%= render "transactions/attachments", transaction: @entry.transaction, can_upload: can_annotate_entry?, can_delete: can_edit_entry? %>
+      <% @entry.transaction.receipts.where(user: Current.user).with_attached_file.each do |receipt| %>
+        <p class="text-sm text-primary"><%= link_to receipt.name, rails_blob_path(receipt.file, disposition: "inline"), target: "_blank", rel: "noopener" %></p>
+        <%= render "receipts/tax_evidence_summary", receipt: receipt %>
+      <% end %>
+    <% end %>
+    <% dialog.with_section(title: t("sure_family.entities.title")) do %>
+      <%= form_with url: transaction_financial_entity_path(@entry.transaction), method: :patch, data: { turbo_frame: "_top" }, class: "space-y-2" do %>
+        <%= label_tag :financial_entity_id, t("sure_family.entities.transaction_entity"), class: "block text-sm text-secondary" %>
+        <%= select_tag :financial_entity_id,
+          options_for_select([[t("sure_family.entities.account_default"), ""]] + Current.family.financial_entities.order(:name).pluck(:name, :id), @entry.transaction.financial_entity_id),
+          disabled: !can_annotate_entry?, class: "w-full rounded-lg border border-secondary bg-container text-primary p-2" %>
+        <% if can_annotate_entry? %>
+          <%= render DS::Button.new(text: t("sure_family.entities.save_assignment"), type: :submit) %>
+        <% end %>
+      <% end %>
+      <p class="text-sm text-secondary"><%= t("sure_family.entities.effective") %>: <%= @entry.transaction.effective_financial_entity&.name || t("sure_family.entities.unassigned") %></p>
     <% end %>
 
     <% if (details = build_transaction_extra_details(@entry)) %>

@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_11_27_120000) do
+ActiveRecord::Schema[8.1].define(version: 2026_11_30_040000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pgcrypto"
@@ -118,6 +118,8 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_27_120000) do
     t.string "status", default: "active"
     t.string "subtype"
     t.datetime "updated_at", null: false
+    t.uuid "financial_entity_id"
+    t.uuid "owner_financial_entity_id"
     t.index ["accountable_id", "accountable_type"], name: "index_accounts_on_accountable_id_and_accountable_type"
     t.index ["accountable_type"], name: "index_accounts_on_accountable_type"
     t.index ["currency"], name: "index_accounts_on_currency"
@@ -125,7 +127,10 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_27_120000) do
     t.index ["family_id", "exclude_from_reports"], name: "index_accounts_on_family_id_and_exclude_from_reports"
     t.index ["family_id", "id"], name: "index_accounts_on_family_id_and_id"
     t.index ["family_id", "status", "accountable_type"], name: "index_accounts_on_family_id_status_accountable_type"
+    t.index ["financial_entity_id"], name: "index_accounts_on_financial_entity_id"
+    t.index ["id", "family_id"], name: "idx_accounts_id_family_for_property_ownership", unique: true
     t.index ["import_id"], name: "index_accounts_on_import_id"
+    t.index ["owner_financial_entity_id"], name: "index_accounts_on_owner_financial_entity_id"
     t.index ["owner_id"], name: "index_accounts_on_owner_id"
     t.index ["plaid_account_id"], name: "index_accounts_on_plaid_account_id"
     t.index ["simplefin_account_id"], name: "index_accounts_on_simplefin_account_id"
@@ -404,6 +409,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_27_120000) do
     t.datetime "updated_at", null: false
     t.index ["family_id", "last_used_at"], name: "index_categories_on_family_id_and_last_used_at"
     t.index ["family_id", "name"], name: "index_categories_on_family_id_and_name", unique: true
+    t.index ["id", "family_id"], name: "index_categories_on_id_and_family_id", unique: true
   end
 
   create_table "categorization_comparisons", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
@@ -727,8 +733,8 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_27_120000) do
     t.index ["account_id", "source", "external_id"], name: "index_entries_on_account_source_and_external_id", unique: true, where: "((external_id IS NOT NULL) AND (source IS NOT NULL))"
     t.index ["currency", "amount", "date", "account_id"], name: "index_entries_on_transfer_match_lookup", where: "(((entryable_type)::text = 'Transaction'::text) AND (excluded = false))"
     t.index ["date"], name: "index_entries_on_date"
-    t.index ["entryable_type"], name: "index_entries_on_entryable_type"
     t.index ["entryable_type", "entryable_id"], name: "index_entries_on_entryable_type_and_entryable_id"
+    t.index ["entryable_type"], name: "index_entries_on_entryable_type"
     t.index ["import_id"], name: "index_entries_on_import_id"
     t.index ["import_locked"], name: "index_entries_on_import_locked_true", where: "(import_locked = true)"
     t.index ["parent_entry_id"], name: "index_entries_on_parent_entry_id"
@@ -1063,6 +1069,20 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_27_120000) do
     t.index ["entry_id"], name: "index_financekit_transactions_on_entry_id"
     t.index ["financekit_account_id"], name: "index_financekit_transactions_on_financekit_account_id"
     t.index ["financekit_account_lineage_id", "source_id"], name: "financekit_transaction_lineage_identity", unique: true
+  end
+
+  create_table "financial_entities", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
+    t.uuid "family_id", null: false
+    t.string "name", null: false
+    t.string "kind", null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.uuid "sole_trader_tax_owner_id"
+    t.index ["family_id", "name"], name: "index_financial_entities_on_family_id_and_name", unique: true
+    t.index ["family_id"], name: "index_financial_entities_on_family_id"
+    t.index ["id", "family_id"], name: "index_financial_entities_on_id_and_family_id", unique: true
+    t.index ["sole_trader_tax_owner_id"], name: "index_financial_entities_on_sole_trader_tax_owner_id"
+    t.check_constraint "sole_trader_tax_owner_id IS NULL OR kind::text = 'business'::text", name: "chk_sole_trader_tax_owner_business"
   end
 
   create_table "fio_accounts", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
@@ -2008,6 +2028,22 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_27_120000) do
     t.check_constraint "avm_provider IS NULL OR (avm_provider::text = ANY (ARRAY['rentcast'::character varying::text, 'realie'::character varying::text, 'chimnie'::character varying::text, 'terrascoutx'::character varying::text]))", name: "properties_avm_provider_check"
   end
 
+  create_table "property_ownership_periods", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
+    t.uuid "family_id", null: false
+    t.uuid "property_account_id", null: false
+    t.uuid "financial_entity_id", null: false
+    t.integer "share_bps", null: false
+    t.date "start_on", null: false
+    t.date "end_on"
+    t.string "source_ref", limit: 500
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["family_id", "property_account_id", "start_on"], name: "idx_property_ownership_family_property_start"
+    t.index ["property_account_id", "financial_entity_id", "start_on"], name: "idx_property_ownership_owner_start", unique: true
+    t.check_constraint "end_on IS NULL OR end_on >= start_on", name: "chk_property_ownership_dates"
+    t.check_constraint "share_bps >= 1 AND share_bps <= 10000", name: "chk_property_ownership_share"
+  end
+
   create_table "provider_request_counts", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
     t.integer "count", default: 0, null: false
     t.datetime "created_at", null: false
@@ -2034,7 +2070,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_27_120000) do
     t.index ["subscription_type", "subscription_id"], name: "index_push_deliveries_on_subscription"
     t.check_constraint "insight_id IS NULL AND insight_version IS NULL OR insight_id IS NOT NULL AND insight_version IS NOT NULL AND insight_version > 0", name: "chk_push_deliveries_insight_version"
     t.check_constraint "provider_attempts >= 0", name: "chk_push_deliveries_provider_attempts"
-    t.check_constraint "status::text = ANY (ARRAY['pending'::character varying, 'accepted'::character varying, 'skipped'::character varying, 'rejected'::character varying, 'failed'::character varying, 'enqueue_failed'::character varying]::text[])", name: "chk_push_deliveries_status"
+    t.check_constraint "status::text = ANY (ARRAY['pending'::character varying::text, 'accepted'::character varying::text, 'skipped'::character varying::text, 'rejected'::character varying::text, 'failed'::character varying::text, 'enqueue_failed'::character varying::text])", name: "chk_push_deliveries_status"
   end
 
   create_table "push_subscriptions", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
@@ -2099,6 +2135,39 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_27_120000) do
     t.datetime "updated_at", null: false
     t.index ["family_id"], name: "index_questrade_items_on_family_id"
     t.index ["status"], name: "index_questrade_items_on_status"
+  end
+
+  create_table "receipts", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
+    t.uuid "family_id", null: false
+    t.uuid "user_id"
+    t.uuid "financial_entity_id"
+    t.uuid "transaction_id"
+    t.string "name", null: false
+    t.date "purchased_on"
+    t.text "notes"
+    t.string "extraction_status", default: "unprocessed", null: false
+    t.date "suggested_purchased_on"
+    t.decimal "suggested_amount", precision: 19, scale: 4
+    t.decimal "recorded_amount", precision: 19, scale: 4
+    t.string "amount_currency", default: "AUD", null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.string "suggested_name"
+    t.decimal "gst_shown_amount_aud", precision: 19, scale: 4
+    t.decimal "suggested_gst_amount_aud", precision: 19, scale: 4
+    t.decimal "deductible_use_percentage", precision: 5, scale: 2
+    t.uuid "category_id"
+    t.uuid "property_account_id"
+    t.index ["category_id"], name: "index_receipts_on_category_id"
+    t.index ["family_id", "created_at"], name: "index_receipts_on_family_id_and_created_at"
+    t.index ["family_id", "transaction_id"], name: "index_receipts_on_family_id_and_transaction_id"
+    t.index ["family_id"], name: "index_receipts_on_family_id"
+    t.index ["financial_entity_id"], name: "index_receipts_on_financial_entity_id"
+    t.index ["property_account_id"], name: "index_receipts_on_property_account_id"
+    t.index ["transaction_id"], name: "index_receipts_on_transaction_id"
+    t.index ["user_id"], name: "index_receipts_on_user_id"
+    t.check_constraint "deductible_use_percentage IS NULL OR deductible_use_percentage >= 0::numeric AND deductible_use_percentage <= 100::numeric", name: "chk_receipts_deductible_use_percentage"
+    t.check_constraint "gst_shown_amount_aud IS NULL OR gst_shown_amount_aud >= 0::numeric AND gst_shown_amount_aud < '1000000000000'::bigint::numeric", name: "chk_receipts_gst_shown_amount_aud"
   end
 
   create_table "recurrence_rules", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
@@ -2918,10 +2987,12 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_27_120000) do
     t.string "provider_entry_reference"
     t.uuid "transfer_id"
     t.datetime "updated_at", null: false
+    t.uuid "financial_entity_id"
     t.index "(((extra -> 'goal'::text) ->> 'pledge_id'::text))", name: "ix_transactions_extra_goal_pledge_id", unique: true, where: "(((extra -> 'goal'::text) ->> 'pledge_id'::text) IS NOT NULL)"
     t.index ["category_id"], name: "index_transactions_on_category_id"
     t.index ["external_id"], name: "index_transactions_on_external_id"
     t.index ["extra"], name: "index_transactions_on_extra", using: :gin
+    t.index ["financial_entity_id"], name: "index_transactions_on_financial_entity_id"
     t.index ["investment_activity_label"], name: "index_transactions_on_investment_activity_label"
     t.index ["kind"], name: "index_transactions_on_kind"
     t.index ["merchant_id"], name: "index_transactions_on_merchant_id"
@@ -3178,6 +3249,8 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_27_120000) do
   add_foreign_key "account_statements", "accounts", on_delete: :nullify
   add_foreign_key "account_statements", "families", on_delete: :cascade
   add_foreign_key "accounts", "families"
+  add_foreign_key "accounts", "financial_entities", column: ["financial_entity_id", "family_id"], primary_key: ["id", "family_id"]
+  add_foreign_key "accounts", "financial_entities", column: ["owner_financial_entity_id", "family_id"], primary_key: ["id", "family_id"]
   add_foreign_key "accounts", "imports"
   add_foreign_key "accounts", "plaid_accounts"
   add_foreign_key "accounts", "simplefin_accounts"
@@ -3246,6 +3319,8 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_27_120000) do
   add_foreign_key "financekit_transactions", "entries", on_delete: :nullify
   add_foreign_key "financekit_transactions", "financekit_account_lineages"
   add_foreign_key "financekit_transactions", "financekit_accounts", on_delete: :nullify
+  add_foreign_key "financial_entities", "families"
+  add_foreign_key "financial_entities", "financial_entities", column: ["sole_trader_tax_owner_id", "family_id"], primary_key: ["id", "family_id"], name: "fk_financial_entities_sole_trader_tax_owner"
   add_foreign_key "fio_accounts", "fio_items"
   add_foreign_key "fio_items", "families"
   add_foreign_key "goal_accounts", "accounts", on_delete: :restrict
@@ -3306,10 +3381,19 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_27_120000) do
   add_foreign_key "plaid_items", "families"
   add_foreign_key "plaid_items", "users", column: "owner_id", on_delete: :nullify
   add_foreign_key "properties", "tags", column: "cost_tag_id", on_delete: :nullify
+  add_foreign_key "property_ownership_periods", "accounts", column: ["property_account_id", "family_id"], primary_key: ["id", "family_id"]
+  add_foreign_key "property_ownership_periods", "families"
+  add_foreign_key "property_ownership_periods", "financial_entities", column: ["financial_entity_id", "family_id"], primary_key: ["id", "family_id"]
   add_foreign_key "push_deliveries", "insights"
   add_foreign_key "push_subscriptions", "users"
   add_foreign_key "questrade_accounts", "questrade_items"
   add_foreign_key "questrade_items", "families"
+  add_foreign_key "receipts", "accounts", column: "property_account_id", on_delete: :nullify
+  add_foreign_key "receipts", "categories", column: ["category_id", "family_id"], primary_key: ["id", "family_id"]
+  add_foreign_key "receipts", "families"
+  add_foreign_key "receipts", "financial_entities", column: ["financial_entity_id", "family_id"], primary_key: ["id", "family_id"]
+  add_foreign_key "receipts", "transactions"
+  add_foreign_key "receipts", "users", on_delete: :nullify
   add_foreign_key "recurrence_rules", "recurring_transactions", on_delete: :cascade
   add_foreign_key "recurring_allocations", "entries", on_delete: :nullify
   add_foreign_key "recurring_allocations", "recurring_occurrences", column: ["recurring_occurrence_id", "currency"], primary_key: ["id", "currency"], name: "fk_recurring_allocations_currency_matches_occurrence", on_delete: :cascade
@@ -3366,6 +3450,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_27_120000) do
   add_foreign_key "trading212_accounts", "trading212_items"
   add_foreign_key "trading212_items", "families"
   add_foreign_key "transactions", "categories", on_delete: :nullify
+  add_foreign_key "transactions", "financial_entities"
   add_foreign_key "transactions", "merchants"
   add_foreign_key "transactions", "transfers"
   add_foreign_key "transfers", "transactions", column: "inflow_transaction_id", on_delete: :cascade

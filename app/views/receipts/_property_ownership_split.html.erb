@@ -1,0 +1,26 @@
+<%= render DS::Alert.new(title: t("sure_family.receipts.ownership_split.title"), variant: :info) do %>
+  <% if split.date %>
+    <p><%= t("sure_family.receipts.ownership_split.date", date: l(split.date)) %></p>
+  <% end %>
+  <% if split.ready? %>
+    <p><%= t("sure_family.receipts.ownership_split.gross_amounts") %></p>
+  <% else %>
+    <p><%= t("sure_family.receipts.ownership_split.#{split.status}",
+      percentage: number_with_precision(split.total_share_percent, precision: 2, strip_insignificant_zeros: true),
+      currency: receipt.amount_currency) %></p>
+  <% end %>
+  <% if split.shares.any? %>
+    <ul class="list-disc list-inside space-y-1">
+      <% split.shares.each do |share| %>
+        <li><%= t("sure_family.receipts.ownership_split.#{split.ready? ? 'share_amount' : 'share_percentage'}",
+          owner: share.entity.name,
+          percentage: number_with_precision(share.share_percent, precision: 2, strip_insignificant_zeros: true),
+          amount: share.gross_amount_aud && number_to_currency(share.gross_amount_aud, unit: "$", precision: 2)) %></li>
+      <% end %>
+    </ul>
+  <% end %>
+  <% if split.status.in?([ :missing_shares, :incomplete_shares, :invalid_shares ]) %>
+    <p><%= link_to t("sure_family.receipts.ownership_split.edit_shares"), financial_entities_path(anchor: "property-ownership"), class: "underline" %></p>
+  <% end %>
+  <p><%= t("sure_family.receipts.ownership_split.review_note") %></p>
+<% end %>

@@ -1,0 +1,12 @@
+<div>
+  <%= form.label :property_account_id, t("sure_family.receipts.property_account"), class: "block text-sm text-secondary" %>
+  <%= form.select :property_account_id,
+    [[t("sure_family.receipts.no_property"), ""]] + @property_accounts.map { |account| [account.name, account.id] },
+    { selected: selected_id || "" },
+    class: "w-full rounded-lg border border-secondary bg-container text-primary p-2" %>
+  <p class="text-sm text-secondary"><%= t("sure_family.receipts.property_help") %>
+    <% if @property_accounts.empty? %>
+      <%= link_to t("sure_family.receipts.add_property"), new_property_path, class: "text-primary underline" %>
+    <% end %>
+  </p>
+</div>

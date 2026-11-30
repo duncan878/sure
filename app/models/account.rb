@@ -15,10 +15,25 @@ class Account < ApplicationRecord
   validate :owner_belongs_to_family, if: -> { owner_id.present? && family_id.present? }
 
   belongs_to :family
+  belongs_to :financial_entity, optional: true
+  belongs_to :owner_financial_entity, class_name: "FinancialEntity", optional: true
+  validate :financial_entity_belongs_to_family
+  validate :owner_financial_entity_belongs_to_family
+
+  def financial_entity_belongs_to_family
+    errors.add(:financial_entity, :invalid) if financial_entity && financial_entity.family_id != family_id
+  end
+
+  def owner_financial_entity_belongs_to_family
+    if owner_financial_entity && owner_financial_entity.family_id != family_id
+      errors.add(:owner_financial_entity, :invalid)
+    end
+  end
   belongs_to :owner, class_name: "User", optional: true
   belongs_to :import, optional: true
 
   has_many :account_shares, dependent: :destroy
+  has_many :property_ownership_periods, foreign_key: :property_account_id, dependent: :restrict_with_error
   has_many :shared_users, through: :account_shares, source: :user
   has_many :import_mappings, as: :mappable, dependent: :destroy, class_name: "Import::Mapping"
   has_many :entries, dependent: :destroy

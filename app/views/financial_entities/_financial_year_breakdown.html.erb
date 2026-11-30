@@ -1,0 +1,21 @@
+<%# locals: (entity:, report:) %>
+<div class="space-y-6 mt-6">
+  <section class="space-y-3">
+    <h2 class="text-lg font-medium text-primary"><%= t("sure_family.entities.monthly_cashflow") %></h2>
+    <%= render DS::Table.new(rows: report.monthly_cashflow, label: t("sure_family.entities.monthly_cashflow")) do |table| %>
+      <% table.with_column(t("sure_family.entities.month")) do |row| %>
+        <%= link_to l(row.month, format: :month_year).capitalize,
+          transactions_path(q: { financial_entity_id: entity.id, start_date: row.month, end_date: row.month.end_of_month }),
+          class: "text-primary underline" %>
+      <% end %>
+      <% table.with_column(t("sure_family.entities.income"), numeric: true, class: "privacy-sensitive") { |row| format_money(row.income) } %>
+      <% table.with_column(t("sure_family.entities.expenses"), numeric: true, class: "privacy-sensitive") { |row| format_money(row.expenses) } %>
+      <% table.with_column(t("sure_family.entities.net_cashflow"), numeric: true, class: "privacy-sensitive") { |row| format_money(row.net) } %>
+    <% end %>
+  </section>
+
+  <div class="grid gap-6 lg:grid-cols-2">
+    <%= render "financial_entities/category_breakdown", title: t("sure_family.entities.expense_categories"), rows: report.expense_categories %>
+    <%= render "financial_entities/category_breakdown", title: t("sure_family.entities.income_categories"), rows: report.income_categories %>
+  </div>
+</div>

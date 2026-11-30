@@ -19,6 +19,10 @@
         <% end %>
 
         <div class="hidden md:flex">
+          <%= render DS::Link.new(text: t("sure_family.receipts.capture"), icon: "camera", variant: :outline, href: receipts_path, frame: :_top) %>
+        </div>
+
+        <div class="hidden md:flex">
           <%= render DS::Link.new(
             text: t(".import"),
             icon: "download",
@@ -35,6 +39,14 @@
             href: new_transaction_path,
             frame: :modal,
             class: "hidden md:inline-flex"
+          ) %>
+
+        <%= render DS::Link.new(
+            icon: "camera",
+            variant: "icon-inverse",
+            href: receipts_path,
+            frame: :_top,
+            class: "rounded-full md:hidden"
           ) %>
 
         <%= render DS::Link.new(

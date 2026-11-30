@@ -38,8 +38,13 @@ class Family < ApplicationRecord
   MONIKERS = [ "Family", "Group" ].freeze
   SHARING_DEFAULTS = %w[shared private].freeze
 
+  # Receipts reference users, accounts' transactions, and entities. Destroy
+  # them first so deleting a family does not leave foreign key references.
+  has_many :receipts, dependent: :destroy
+  has_many :property_ownership_periods, dependent: :destroy
   has_many :users, dependent: :destroy
   has_many :accounts, dependent: :destroy
+  has_many :financial_entities, dependent: :destroy
   has_many :invitations, dependent: :destroy
 
   has_many :imports, dependent: :destroy

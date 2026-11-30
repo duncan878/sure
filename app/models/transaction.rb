@@ -4,6 +4,19 @@ class Transaction < ApplicationRecord
   belongs_to :category, optional: true
   belongs_to :merchant, optional: true
   belongs_to :transfer, optional: true
+  belongs_to :financial_entity, optional: true
+  has_many :receipts, foreign_key: :transaction_id, inverse_of: :matched_transaction, dependent: :nullify
+  validate :financial_entity_belongs_to_family
+
+  def effective_financial_entity
+    financial_entity || entry&.account&.financial_entity
+  end
+
+  def financial_entity_belongs_to_family
+    return unless financial_entity
+
+    errors.add(:financial_entity, :invalid) if financial_entity.family_id != entry&.account&.family_id
+  end
 
   has_many :taggings, as: :taggable, dependent: :destroy
   has_many :tags, through: :taggings
@@ -763,6 +776,11 @@ class Transaction < ApplicationRecord
           end
         end
 
+        pending_transaction = pending_entry.entryable
+        if pending_transaction.is_a?(Transaction) && posted_tx.financial_entity_id.nil? && pending_transaction.financial_entity_id.present?
+          tx_attrs[:financial_entity_id] = pending_transaction.financial_entity_id
+        end
+
         posted_tx.update!(tx_attrs) if tx_attrs.any?
 
         # Keep what the user added to the pending transaction (e.g. a receipt attached
@@ -842,6 +860,7 @@ class Transaction < ApplicationRecord
     # Moves the pending transaction's attachments (the attachment rows themselves, so the
     # blobs are not purged with the pending entry) and adds its tags to the posted one.
     def carry_over_user_additions(from:, to:)
+      from.receipts.update_all(transaction_id: to.id)
       if from.attachments.attached?
         # A blob already attached to the posted transaction would collide with the
         # unique index on attachments once re-pointed, and is kept there anyway.

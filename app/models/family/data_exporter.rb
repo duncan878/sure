@@ -4,6 +4,17 @@ require "csv"
 class Family::DataExporter
   EXPORT_VERSION = 2
   TRANSACTIONS_CSV_HEADERS = [ "date", "account_name", "amount", "name", "category", "tags", "notes", "currency" ].freeze
+  RECEIPTS_CSV_HEADERS = %w[
+    receipt_id status name purchased_on suggested_purchased_on financial_year_start activity_entity receipt_category activity_category
+    property_account_id property
+    payment_account payment_account_owner_entity linked_transaction_id recorded_total currency
+    suggested_total gst_printed_aud suggested_gst_aud estimated_deductible_use_percent tags notes evidence_path
+  ].freeze
+  ENTITY_TRANSACTIONS_CSV_HEADERS = %w[
+    transaction_id entry_id date financial_year_start payment_account payment_account_owner_entity
+    account_default_activity_entity activity_entity activity_entity_source amount currency name category
+    tags notes receipt_ids evidence_paths
+  ].freeze
 
   def initialize(family)
     @family = family
@@ -24,6 +35,12 @@ class Family::DataExporter
       zipfile.put_next_entry("transactions.csv")
       zipfile.write generate_transactions_csv
 
+      zipfile.put_next_entry("entity_transactions.csv")
+      zipfile.write generate_entity_transactions_csv
+
+      zipfile.put_next_entry("receipts.csv")
+      zipfile.write generate_receipts_csv
+
       # Add trades.csv
       zipfile.put_next_entry("trades.csv")
       zipfile.write generate_trades_csv
@@ -40,13 +57,16 @@ class Family::DataExporter
       zipfile.put_next_entry("rules.csv")
       zipfile.write generate_rules_csv
 
-      # Add attachment manifest metadata. Binary file payloads are not included.
+      # Transaction attachment payloads are stored in the evidence archive below.
       zipfile.put_next_entry("attachments.json")
       zipfile.write generate_attachments_manifest
 
       # Add all.ndjson
       zipfile.put_next_entry("all.ndjson")
       zipfile.write generate_ndjson
+
+      # Keep receipt files and financial entity allocations in the same export.
+      Family::EvidenceArchive.new(@family).write_to(zipfile)
     end
 
     # Rewind and return the StringIO
@@ -122,6 +142,83 @@ class Family::DataExporter
               transaction.tags.map { |tag| escape_legacy_tag_name(tag.name) }.join(","),
               transaction.entry.notes,
               transaction.entry.currency
+            ]
+          end
+      end
+    end
+
+    def generate_receipts_csv
+      generate_sanitized_csv do |csv|
+        csv << RECEIPTS_CSV_HEADERS
+
+        @family.receipts.includes(:tags, :financial_entity, :category, :property_account,
+          matched_transaction: [ :financial_entity, :category, { entry: { account: [ :financial_entity, :owner_financial_entity ] } } ])
+          .find_each do |receipt|
+            transaction = receipt.matched_transaction
+            account = transaction&.entry&.account
+            purchased_on = receipt.purchased_on
+            csv << [
+              receipt.id,
+              transaction ? "matched" : "unmatched",
+              receipt.name,
+              purchased_on&.iso8601,
+              receipt.suggested_purchased_on&.iso8601,
+              receipt.financial_year_start,
+              receipt.activity_financial_entity&.name,
+              receipt.category&.name,
+              receipt.activity_category&.name,
+              receipt.property_account_id,
+              receipt.property_account&.name,
+              account&.name,
+              account&.owner_financial_entity&.name,
+              transaction&.id,
+              receipt.recorded_amount&.to_s("F"),
+              receipt.amount_currency,
+              receipt.suggested_amount&.to_s("F"),
+              receipt.gst_shown_amount_aud&.to_s("F"),
+              receipt.suggested_gst_amount_aud&.to_s("F"),
+              receipt.deductible_use_percentage&.to_s("F"),
+              receipt.tags.map(&:name).sort.join("; "),
+              receipt.notes,
+              "evidence/receipts/#{receipt.id}"
+            ]
+          end
+      end
+    end
+
+    def generate_entity_transactions_csv
+      generate_sanitized_csv do |csv|
+        csv << ENTITY_TRANSACTIONS_CSV_HEADERS
+
+        exportable_transactions
+          .includes(:category, :tags, :financial_entity, :receipts, entry: { account: [ :financial_entity, :owner_financial_entity ] })
+          .with_attached_attachments
+          .find_each do |transaction|
+            entry = transaction.entry
+            account = entry.account
+            date = entry.date
+            receipts = transaction.receipts.sort_by(&:id)
+            evidence_paths = receipts.map { |receipt| "evidence/receipts/#{receipt.id}" } +
+              transaction.attachments.sort_by(&:id).map { |attachment| "evidence/transaction_attachments/#{attachment.id}" }
+
+            csv << [
+              transaction.id,
+              entry.id,
+              date&.iso8601,
+              date && (date.month >= 7 ? date.year : date.year - 1),
+              account.name,
+              account.owner_financial_entity&.name,
+              account.financial_entity&.name,
+              transaction.effective_financial_entity&.name,
+              transaction.financial_entity_id? ? "transaction" : account.financial_entity_id? ? "account_default" : "unassigned",
+              entry.amount.to_s,
+              entry.currency,
+              entry.name,
+              transaction.category&.name,
+              transaction.tags.map(&:name).sort.join("; "),
+              entry.notes,
+              receipts.map(&:id).join("; "),
+              evidence_paths.join("; ")
             ]
           end
       end
@@ -208,6 +305,7 @@ class Family::DataExporter
       {
         version: 1,
         binary_included: false,
+        transaction_binaries_in_evidence_archive: true,
         attachments: attachment_manifest_items
       }.to_json
     end
@@ -253,7 +351,7 @@ class Family::DataExporter
 
     def attachment_manifest_item(attachment, record_type:, record_id:, extra: {})
       blob = attachment.blob
-      {
+      item = {
         id: attachment.id,
         record_type: record_type,
         record_id: record_id,
@@ -262,9 +360,11 @@ class Family::DataExporter
         content_type: blob.content_type,
         byte_size: blob.byte_size,
         checksum: blob.checksum,
-        binary_included: false,
+        binary_included: record_type == "Transaction",
         created_at: attachment.created_at
       }.merge(extra)
+      item[:evidence_path] = "evidence/transaction_attachments/#{attachment.id}" if record_type == "Transaction"
+      item
     end
 
     def generate_ndjson
@@ -884,6 +984,10 @@ class Family::DataExporter
       # Map category UUIDs to names for portability
       if action.action_type == "set_transaction_category"
         return rule_operand(action.value, type: "Category", relation: :categories, fallback_to_name: true)
+      end
+
+      if action.action_type == "set_transaction_financial_entity"
+        return rule_operand(action.value, type: "FinancialEntity", relation: :financial_entities, fallback_to_name: true)
       end
 
       # Map merchant UUIDs to names for portability

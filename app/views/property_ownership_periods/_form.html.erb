@@ -1,0 +1,29 @@
+<%= form_with url: period.persisted? ? property_ownership_period_path(period) : property_ownership_periods_path,
+  method: period.persisted? ? :patch : :post, scope: :property_ownership_period, class: "space-y-2" do |form| %>
+  <%= form.hidden_field :property_account_id, value: account.id unless period.persisted? %>
+  <div class="grid gap-2 sm:grid-cols-2">
+    <div>
+      <%= form.label :financial_entity_id, t("sure_family.property_ownership.owner"), class: "block text-sm text-secondary" %>
+      <%= form.select :financial_entity_id, @legal_owner_entities.map { |entity| [entity.name, entity.id] },
+        { selected: period.financial_entity_id }, required: true,
+        class: "w-full rounded-lg border border-secondary bg-container text-primary p-2" %>
+    </div>
+    <div>
+      <%= form.label :share_percent, t("sure_family.property_ownership.share"), class: "block text-sm text-secondary" %>
+      <%= form.number_field :share_percent, value: period.share_percent, min: 0.01, max: 100, step: 0.01, required: true,
+        class: "w-full rounded-lg border border-secondary bg-container text-primary p-2" %>
+    </div>
+    <div>
+      <%= form.label :start_on, t("sure_family.property_ownership.start_on"), class: "block text-sm text-secondary" %>
+      <%= form.date_field :start_on, required: true, class: "w-full rounded-lg border border-secondary bg-container text-primary p-2" %>
+    </div>
+    <div>
+      <%= form.label :end_on, t("sure_family.property_ownership.end_on"), class: "block text-sm text-secondary" %>
+      <%= form.date_field :end_on, class: "w-full rounded-lg border border-secondary bg-container text-primary p-2" %>
+    </div>
+  </div>
+  <%= form.label :source_ref, t("sure_family.property_ownership.source_ref"), class: "block text-sm text-secondary" %>
+  <%= form.text_field :source_ref, value: period.source_ref, maxlength: 500,
+    class: "w-full rounded-lg border border-secondary bg-container text-primary p-2" %>
+  <%= render DS::Button.new(text: t("sure_family.property_ownership.#{period.persisted? ? 'save' : 'add'}"), type: :submit) %>
+<% end %>

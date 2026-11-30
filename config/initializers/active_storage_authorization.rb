@@ -3,7 +3,7 @@ Rails.application.config.to_prepare do
   module ActiveStorageAttachmentAuthorization
     extend ActiveSupport::Concern
     # STI subclasses (PdfImport, SureImport, ...) are stored under their base class, "Import".
-    PROTECTED_RECORD_TYPES = %w[Transaction AccountStatement FamilyExport Import FamilyDocument].freeze
+    PROTECTED_RECORD_TYPES = %w[Transaction AccountStatement FamilyExport Import FamilyDocument Receipt].freeze
 
     included do
       include Authentication
@@ -43,6 +43,8 @@ Rails.application.config.to_prepare do
           import_attachment_authorized?(attachment)
         when "FamilyDocument"
           family_record_attachment_authorized?(attachment)
+        when "Receipt"
+          receipt_attachment_authorized?(attachment)
         else
           false
         end
@@ -93,6 +95,17 @@ Rails.application.config.to_prepare do
         return false if record.nil?
 
         record.family_id == Current.family&.id
+      rescue ActiveRecord::RecordNotFound, NoMethodError
+        false
+      end
+
+      # A captured receipt belongs to its uploader until it is orphaned by
+      # member removal; only a family admin can recover an orphaned receipt.
+      def receipt_attachment_authorized?(attachment)
+        receipt = attachment.record
+        return false if receipt.nil? || receipt.family_id != Current.family&.id
+
+        receipt.user_id == Current.user&.id || (receipt.user_id.nil? && Current.user&.admin?)
       rescue ActiveRecord::RecordNotFound, NoMethodError
         false
       end

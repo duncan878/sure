@@ -17,6 +17,7 @@ class Rule::Registry::TransactionResource < Rule::Registry
   # already has one), but stay valid when it is not.
   ACTION_EXECUTOR_CLASSES = [
     Rule::ActionExecutor::SetTransactionCategory,
+    Rule::ActionExecutor::SetTransactionFinancialEntity,
     Rule::ActionExecutor::SetTransactionTags,
     Rule::ActionExecutor::SetTransactionMerchant,
     Rule::ActionExecutor::SetTransactionName,

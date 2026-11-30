@@ -1,0 +1,6 @@
+<%= content_for :page_title, @entity.name %>
+
+<%= render "financial_entities/financial_year_overview", entity: @entity, report: @report,
+  year_url: ->(year) { financial_entity_path(@entity, financial_year: year) } %>
+<%= render "financial_entities/owned_accounts", accounts: @owned_accounts %>
+<p class="mt-6"><%= link_to t("sure_family.entities.back"), financial_entities_path, class: "text-primary underline" %></p>

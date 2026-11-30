@@ -2,14 +2,22 @@
 <% auto_generate_names = Current.family.auto_generate_transaction_names? %>
 
 <%= styled_form_with model: entry, url: transactions_path, class: "space-y-4", data: { controller: auto_generate_names ? "transaction-form transaction-name-preview category-suggestion" : "transaction-form category-suggestion", action: "formdata->category-suggestion#syncName hw-combobox:selection->category-suggestion#onNameSuggestionSelected turbo:before-cache@document->transaction-form#refreshIdempotencyKey pageshow@window->transaction-form#refreshIdempotencyKeyIfPersisted", transaction_form_exchange_rate_url_value: exchange_rate_path, transaction_form_account_currencies_value: account_currencies.to_json } do |f| %>
+  <% if @source_receipt %>
+    <%= hidden_field_tag :receipt_id, @source_receipt.id %>
+    <p class="text-sm text-secondary"><%= t("sure_family.receipts.manual_expense_help") %> <%= link_to @source_receipt.name, rails_blob_path(@source_receipt.file, disposition: "inline"), target: "_blank", rel: "noopener", class: "text-primary underline" %></p>
+  <% end %>
   <% if entry.errors.any? %>
     <%= render "shared/form_errors", model: entry %>
   <% end %>
 
   <section data-controller="transaction-type-tabs">
-    <%= render "shared/transaction_type_tabs", active_tab: params[:nature] == "inflow" ? "income" : "expense", account_id: params[:account_id] %>
+    <% if @source_receipt %>
+      <p class="text-sm text-primary font-medium"><%= t("sure_family.receipts.manual_expense_title") %></p>
+    <% else %>
+      <%= render "shared/transaction_type_tabs", active_tab: params[:nature] == "inflow" ? "income" : "expense", account_id: params[:account_id] %>
+    <% end %>
 
-    <%= f.hidden_field :nature, value: params[:nature] || "outflow", data: { "transaction-type-tabs-target": "natureField" } %>
+    <%= f.hidden_field :nature, value: @source_receipt ? "outflow" : (params[:nature] || "outflow"), data: { "transaction-type-tabs-target": "natureField" } %>
     <%= f.hidden_field :entryable_type, value: "Transaction" %>
     <%# Anti-double-submit token: a fresh UUID per page load, echoed back on
         submit. TransactionsController#create uses it to recognize a repeat

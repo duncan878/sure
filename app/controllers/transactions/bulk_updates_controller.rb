@@ -35,7 +35,7 @@ class Transactions::BulkUpdatesController < ApplicationController
                       .where(id: bulk_update_params[:entry_ids])
 
     # Owners and full_control shares may change every field; read_write shares
-    # may only annotate (notes, category, merchant, tags), as on a single entry.
+    # may only annotate (notes, category, merchant, tags, financial entity), as on a single entry.
     # Read-only and unshared accounts are left out entirely.
     rows = selected.pluck(:id, Account.writable_by_sql(Current.user))
     full_ids = rows.select(&:last).map(&:first).uniq
@@ -50,7 +50,8 @@ class Transactions::BulkUpdatesController < ApplicationController
       Entry.lock_for_bulk_update!(full_ids + annotate_ids)
 
       bulk_update_entries(full_ids, scoped_params, &collect_changed) +
-        bulk_update_entries(annotate_ids, scoped_params.slice(*AccountShare::ANNOTATE_ENTRY_ATTRIBUTES, *AccountShare::ANNOTATE_TRANSACTION_ATTRIBUTES), &collect_changed)
+        bulk_update_entries(annotate_ids, scoped_params.slice(*AccountShare::ANNOTATE_ENTRY_ATTRIBUTES,
+          *AccountShare::ANNOTATE_TRANSACTION_ATTRIBUTES, :financial_entity_id), &collect_changed)
     end
 
     Rule.apply_immediately_later(Current.family, changed_ids)
@@ -83,10 +84,11 @@ class Transactions::BulkUpdatesController < ApplicationController
 
     def bulk_update_params
       params.require(:bulk_update)
-            .permit(:date, :notes, :name, :category_id, :merchant_id, :reconciled_status, entry_ids: [], tag_ids: [])
+            .permit(:date, :notes, :name, :category_id, :merchant_id, :financial_entity_id,
+              :reconciled_status, entry_ids: [], tag_ids: [])
     end
 
-    # Resolve category, merchant and tag IDs through the current family so IDs
+    # Resolve category, merchant, financial entity and tag IDs through the current family so IDs
     # belonging to another family are dropped instead of being attached.
     def family_scoped_bulk_update_params
       scoped = bulk_update_params.to_h.symbolize_keys
@@ -97,6 +99,17 @@ class Transactions::BulkUpdatesController < ApplicationController
 
       if scoped[:merchant_id].present?
         scoped[:merchant_id] = Current.family.available_merchants_for(Current.user).where(id: scoped[:merchant_id]).pick(:id)
+      end
+
+      if scoped[:financial_entity_id].present?
+        if scoped[:financial_entity_id] == "account_default"
+          scoped[:financial_entity_id] = nil
+        else
+          entity_id = Current.family.financial_entities.where(id: scoped[:financial_entity_id]).pick(:id)
+          entity_id ? scoped[:financial_entity_id] = entity_id : scoped.delete(:financial_entity_id)
+        end
+      else
+        scoped.delete(:financial_entity_id)
       end
 
       if scoped.key?(:tag_ids)

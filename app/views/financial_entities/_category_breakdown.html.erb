@@ -1,0 +1,13 @@
+<%# locals: (title:, rows:) %>
+<section class="space-y-3">
+  <h2 class="text-lg font-medium text-primary"><%= title %></h2>
+  <% if rows.any? %>
+    <%= render DS::Table.new(rows: rows, label: title) do |table| %>
+      <% table.with_column(t("sure_family.entities.category")) { |row| row.name } %>
+      <% table.with_column(t("sure_family.entities.amount"), numeric: true, class: "privacy-sensitive") { |row| format_money(row.amount) } %>
+      <% table.with_column(t("sure_family.entities.transaction_count"), numeric: true) { |row| row.transactions_count.to_s } %>
+    <% end %>
+  <% else %>
+    <p class="text-sm text-secondary"><%= t("sure_family.entities.no_activity") %></p>
+  <% end %>
+</section>

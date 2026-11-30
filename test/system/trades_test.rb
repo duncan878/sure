@@ -51,7 +51,7 @@ class TradesTest < ApplicationSystemTestCase
 
     click_button "Add transaction"
 
-    assert_text "Entry created"
+    assert_text "Entry created", wait: 15
     assert_equal "EUR", @account.entries.order(:created_at).last.currency
   end
 

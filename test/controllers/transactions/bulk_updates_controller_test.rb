@@ -36,6 +36,66 @@ class Transactions::BulkUpdatesControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "bulk assigns an activity entity without changing account ownership and can restore account defaults" do
+    account = accounts(:depository)
+    owner = @user.family.financial_entities.create!(name: "Alex", kind: "personal")
+    household = @user.family.financial_entities.create!(name: "Household", kind: "household")
+    business = @user.family.financial_entities.create!(name: "Workshop", kind: "business")
+    account.update!(owner_financial_entity: owner, financial_entity: household)
+    entry = create_transaction(account: account, name: "Equipment")
+    receipt = @user.family.receipts.create!(user: @user, name: "Equipment receipt", matched_transaction: entry.transaction,
+      file: fixture_file_upload("profile_image.png", "image/png"))
+
+    post transactions_bulk_update_url, params: {
+      bulk_update: { entry_ids: [ entry.id ], financial_entity_id: business.id }
+    }
+
+    assert_equal "1 transactions updated", flash[:notice]
+    assert_equal business, entry.transaction.reload.effective_financial_entity
+    assert_equal business, receipt.reload.activity_financial_entity
+    assert_equal owner, account.reload.owner_financial_entity
+    assert_equal household, account.financial_entity
+
+    post transactions_bulk_update_url, params: {
+      bulk_update: { entry_ids: [ entry.id ], financial_entity_id: "account_default" }
+    }
+
+    assert_equal "1 transactions updated", flash[:notice]
+    assert_nil entry.transaction.reload.financial_entity_id
+    assert entry.transaction.locked?(:financial_entity_id)
+    assert_equal household, entry.transaction.effective_financial_entity
+    assert_equal household, receipt.reload.activity_financial_entity
+  end
+
+  test "bulk entity assignment ignores another family's entity" do
+    entry = create_transaction(account: accounts(:depository), name: "Private expense")
+    foreign = users(:empty).family.financial_entities.create!(name: "Other family", kind: "personal")
+
+    post transactions_bulk_update_url, params: {
+      bulk_update: { entry_ids: [ entry.id ], financial_entity_id: foreign.id }
+    }
+
+    assert_equal "0 transactions updated", flash[:notice]
+    assert_nil entry.transaction.reload.financial_entity_id
+  end
+
+  test "bulk entity assignment follows account annotation permissions" do
+    account = accounts(:credit_card)
+    account.account_shares.find_by!(user: users(:family_member)).update!(permission: "read_write")
+    allowed = create_transaction(account: account, name: "Shared expense")
+    private_entry = create_transaction(account: accounts(:other_asset), name: "Private expense")
+    entity = @user.family.financial_entities.create!(name: "Workshop", kind: "business")
+
+    sign_in users(:family_member)
+    post transactions_bulk_update_url, params: {
+      bulk_update: { entry_ids: [ allowed.id, private_entry.id ], financial_entity_id: entity.id }
+    }
+
+    assert_equal "1 transactions updated", flash[:notice]
+    assert_equal entity, allowed.transaction.reload.financial_entity
+    assert_nil private_entry.transaction.reload.financial_entity_id
+  end
+
   test "bulk update runs rules set to apply immediately on the changed transactions" do
     @user.family.rules.create!(
       resource_type: "transaction", active: true, apply_immediately: true,
@@ -215,6 +275,7 @@ class Transactions::BulkUpdatesControllerTest < ActionDispatch::IntegrationTest
 
   test "bulk update applies safe fields to both selected transfer legs" do
     @user.family.update!(manual_reconciliation: true)
+    entity = @user.family.financial_entities.create!(name: "Household", kind: "household")
     transfer = create_transfer(
       from_account: accounts(:depository),
       to_account: accounts(:credit_card),
@@ -230,6 +291,7 @@ class Transactions::BulkUpdatesControllerTest < ActionDispatch::IntegrationTest
         date: 1.day.ago.to_date,
         category_id: Category.second.id,
         merchant_id: Merchant.second.id,
+        financial_entity_id: entity.id,
         tag_ids: [ Tag.first.id ],
         notes: "Both legs",
         reconciled_status: "reconciled"
@@ -244,6 +306,7 @@ class Transactions::BulkUpdatesControllerTest < ActionDispatch::IntegrationTest
       assert_equal original_date, entry.date
       assert_nil entry.transaction.category_id
       assert_nil entry.transaction.merchant_id
+      assert_equal entity, entry.transaction.financial_entity
       assert_equal "Both legs", entry.notes
       assert_equal [ Tag.first.id ], entry.transaction.tag_ids
       assert_equal "reconciled", entry.reconciled_status
@@ -348,6 +411,7 @@ class Transactions::BulkUpdatesControllerTest < ActionDispatch::IntegrationTest
     assert_select "input[name='bulk_update[date]']"
     assert_select "input[name='bulk_update[category_id]']", count: 0
     assert_select "input[name='bulk_update[merchant_id]']", count: 0
+    assert_select "select[name='bulk_update[financial_entity_id]']", count: 0
   end
 
   test "new hides transfer-unsafe fields for a non-categorizable transfer" do
@@ -365,6 +429,7 @@ class Transactions::BulkUpdatesControllerTest < ActionDispatch::IntegrationTest
     assert_select "input[name='bulk_update[date]']", count: 0
     assert_select "input[name='bulk_update[category_id]']", count: 0
     assert_select "input[name='bulk_update[merchant_id]']", count: 0
+    assert_select "select[name='bulk_update[financial_entity_id]']"
     assert_select "input[name='bulk_update[name]']"
     assert_select "textarea[name='bulk_update[notes]']"
   end
@@ -412,6 +477,7 @@ class Transactions::BulkUpdatesControllerTest < ActionDispatch::IntegrationTest
     assert_select "select[name='bulk_update[reconciled_status]']"
     assert_select "input[name='bulk_update[date]']"
     assert_select "input[name='bulk_update[category_id]']"
+    assert_select "select[name='bulk_update[financial_entity_id]'] option[value='account_default']"
   end
 
   test "bulk update preloads transaction records" do

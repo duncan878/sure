@@ -54,6 +54,40 @@ class Rule::ActionTest < ActiveSupport::TestCase
     assert_equal @grocery_category.id, @txn1.reload.category_id
   end
 
+  test "set_transaction_financial_entity fills activity while preserving manual overrides and account ownership" do
+    owner = @family.financial_entities.create!(name: "Alex", kind: "personal")
+    business = @family.financial_entities.create!(name: "Workshop", kind: "business")
+    other = @family.financial_entities.create!(name: "Household", kind: "household")
+    @account.update!(owner_financial_entity: owner, financial_entity: owner)
+    @txn2.update!(financial_entity: other)
+    @txn3.lock_attr!(:financial_entity_id)
+    action = Rule::Action.new(rule: @transaction_rule,
+      action_type: "set_transaction_financial_entity", value: business.id)
+
+    assert_equal "Workshop", action.value_display
+    assert_equal 1, action.apply(@rule_scope)
+
+    assert_equal business, @txn1.reload.financial_entity
+    assert_equal other, @txn2.reload.financial_entity
+    assert_nil @txn3.reload.financial_entity_id
+    assert_equal owner, @txn3.effective_financial_entity
+    assert_equal owner, @account.reload.owner_financial_entity
+  end
+
+  test "set_transaction_financial_entity can override an entity only when explicitly reapplied" do
+    business = @family.financial_entities.create!(name: "Workshop", kind: "business")
+    other = @family.financial_entities.create!(name: "Household", kind: "household")
+    @txn1.update!(financial_entity: other)
+    @txn1.lock_attr!(:financial_entity_id)
+    action = Rule::Action.new(rule: @transaction_rule,
+      action_type: "set_transaction_financial_entity", value: business.id)
+
+    assert_equal 0, action.apply(@rule_scope.where(id: @txn1.id))
+    assert_equal other, @txn1.reload.financial_entity
+    assert_equal 1, action.apply(@rule_scope.where(id: @txn1.id), ignore_attribute_locks: true)
+    assert_equal business, @txn1.reload.financial_entity
+  end
+
   test "set_transaction_tags" do
     tag = @family.tags.create!(name: "Rule test tag")
 

@@ -19,6 +19,11 @@
             <% if @has_normal_transaction_entry %>
               <%= form.collection_select :merchant_id, Current.family.available_merchants_for(Current.user).alphabetically, :id, :name, { prompt: t(".merchant_prompt"), label: t(".merchant_label"), class: "text-subdued" } %>
             <% end %>
+            <% if @has_transaction_entry %>
+              <%= form.select :financial_entity_id,
+                  [[t(".no_change"), ""], [t("sure_family.entities.account_default"), "account_default"]] + Current.family.financial_entities.order(:name).pluck(:name, :id),
+                  { label: t("sure_family.entities.transaction_entity") } %>
+            <% end %>
             <%= form.select :tag_ids, Current.family.tags.alphabetically.pluck(:name, :id), { include_blank: t(".none"), multiple: true, label: t(".tags_label"), include_hidden: false } %>
             <% if Current.family&.manual_reconciliation? && @has_transaction_entry %>
               <%= form.select :reconciled_status,
