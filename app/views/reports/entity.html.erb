@@ -8,4 +8,8 @@
 <%= render "financial_entities/financial_year_overview", entity: @entity, report: @report,
   year_url: ->(year) { reports_path(financial_entity_id: @entity.id, financial_year: year) } %>
 <%= render "financial_entities/financial_year_breakdown", entity: @entity, report: @report %>
+<% unless Current.user.guest? %>
+  <p class="mt-6"><%= link_to t("sure_family.tax_evidence.title"),
+    tax_evidence_path(financial_year: @report.start_year, financial_entity_id: @entity.id), class: "text-primary underline" %></p>
+<% end %>
 <%= render "financial_entities/owned_accounts", accounts: @owned_accounts %>

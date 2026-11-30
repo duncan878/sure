@@ -1,4 +1,4 @@
-<article class="border-b border-primary py-3 space-y-2">
+<article id="receipt-<%= receipt.id %>" class="border-b border-primary py-3 space-y-2">
   <p class="text-primary font-medium"><%= receipt.name %></p>
   <p class="text-sm text-secondary"><%= l(receipt.financial_year_date) %> · <%= receipt.activity_financial_entity&.name || t("sure_family.entities.unassigned") %> · <%= receipt.transaction_id ? t("sure_family.receipts.matched") : t("sure_family.receipts.unmatched") %></p>
   <% if receipt.recorded_amount %>

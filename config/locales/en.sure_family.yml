@@ -272,3 +272,19 @@ en:
         smsf_review: SMSF item for accountant or auditor review
         capital_cost: Capital asset or cost-base item
         private: Private or non-claimable
+    tax_evidence:
+      title: Tax evidence
+      description: Review records collected for the July–June financial year by financial entity and tax evidence category.
+      amount_note: "AUD figures are recorded gross amounts, not deductible claims or tax estimates. Matched receipts appear with their transaction once; unmatched receipts are separate. Other currencies and missing receipt amounts are not included in AUD figures."
+      summary: Categories in this financial year
+      all_categories: All categories
+      show: Show records
+      transactions: Transactions
+      unmatched_receipts: Unmatched receipts
+      uncounted: Without AUD amount
+      record: Record
+      recorded_amount: Recorded amount
+      amount_missing: Amount missing
+      empty: No records in this financial year.
+      no_transactions: No transactions match these filters.
+      no_receipts: No unmatched receipts match these filters.

@@ -9,6 +9,7 @@ class ReceiptsController < ApplicationController
     @entity_filter_id = params[:entity_id].to_s.presence
     @tag_filter_id = params[:tag_id].to_s.presence
     @property_filter_id = params[:property_account_id].to_s.presence
+    @receipt_filter_id = params[:receipt_id].to_s.presence
     @duplicate_of_id = params[:duplicate_of].to_s.presence
     @duplicate_of = owned_receipts.with_attached_file.find_by(id: @duplicate_of_id) if @duplicate_of_id
     @financial_year = selected_financial_year if params[:financial_year].present?
@@ -154,6 +155,7 @@ class ReceiptsController < ApplicationController
 
     def searched_receipts
       scope = owned_receipts
+      scope = scope.where(id: @receipt_filter_id) if @receipt_filter_id
       scope = Receipt::PotentialDuplicates.same_file_as(scope:, receipt: @duplicate_of) if @duplicate_of_id
       if @entity_filter_id
         entity = Current.family.financial_entities.find_by(id: @entity_filter_id)
@@ -192,6 +194,7 @@ class ReceiptsController < ApplicationController
         entity_id: params[:entity_id].to_s.presence,
         tag_id: params[:tag_id].to_s.presence,
         property_account_id: params[:property_account_id].to_s.presence,
+        receipt_id: params[:receipt_id].to_s.presence,
         duplicate_of: params[:duplicate_of].to_s.presence,
         financial_year: params[:financial_year].present? ? selected_financial_year : nil,
         unmatched_page: params[:unmatched_page].to_i.positive? ? params[:unmatched_page].to_i : nil,

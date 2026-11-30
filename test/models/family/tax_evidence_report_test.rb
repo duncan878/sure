@@ -1,0 +1,75 @@
+require "test_helper"
+
+class Family::TaxEvidenceReportTest < ActiveSupport::TestCase
+  setup do
+    @user = users(:family_admin)
+    @family = @user.family
+    @entity = @family.financial_entities.create!(name: "Tax activity", kind: "business")
+    @transaction = transactions(:one)
+    @transaction.update!(financial_entity: @entity, tax_category_code: "business_other")
+    @transaction.entry.update!(date: Date.new(2026, 8, 10))
+  end
+
+  test "separates classified transactions from unmatched receipts without counting a matched receipt twice" do
+    create_receipt(name: "Unmatched", date: Date.new(2026, 8, 11), amount: 100)
+    create_receipt(name: "Matched", date: Date.new(2026, 8, 10), amount: 10,
+      transaction: @transaction)
+    create_receipt(name: "Prior year", date: Date.new(2026, 6, 30), amount: 200)
+
+    report = Family::TaxEvidenceReport.new(family: @family, user: @user, start_year: 2026, entity: @entity)
+    row = report.rows.find { |item| item.code == "business_other" }
+
+    assert_equal 1, row.transaction_count
+    assert_equal 1, row.receipt_count
+    assert_equal 100, row.receipt_aud
+    assert_equal 0, row.transaction_aud
+    assert_equal 1, row.transaction_unconverted_count
+    assert_equal [ "Unmatched" ], report.filtered_unmatched_receipts("business_other").map(&:name)
+  end
+
+  test "treats missing and non-AUD receipt amounts as uncounted" do
+    create_receipt(name: "No amount", date: Date.new(2026, 8, 11))
+    create_receipt(name: "Foreign amount", date: Date.new(2026, 8, 12), amount: 40, currency: "USD")
+
+    report = Family::TaxEvidenceReport.new(family: @family, user: @user, start_year: 2026, entity: @entity)
+    row = report.rows.find { |item| item.code == "business_other" }
+
+    assert_equal 2, row.receipt_count
+    assert_equal 0, row.receipt_aud
+    assert_equal 2, row.receipt_uncounted_count
+  end
+
+  test "keeps unclassified transfer legs out of the review list" do
+    transfer = transactions(:transfer_out)
+    transfer.entry.update!(date: Date.new(2026, 8, 12))
+    transfer.update!(financial_entity: @entity, transfer: transfers(:one))
+    report = Family::TaxEvidenceReport.new(family: @family, user: @user, start_year: 2026, entity: @entity)
+
+    assert_not_includes report.filtered_transactions("unclassified"), transfer
+    transfer.update!(tax_category_code: "business_interest")
+    assert_includes report.filtered_transactions("business_interest"), transfer
+  end
+
+  test "does not accept another family's user or entity" do
+    other_user = users(:empty)
+    other_entity = other_user.family.financial_entities.create!(name: "Other", kind: "personal")
+
+    assert_raises(ArgumentError) do
+      Family::TaxEvidenceReport.new(family: @family, user: other_user, start_year: 2026)
+    end
+    assert_raises(ArgumentError) do
+      Family::TaxEvidenceReport.new(family: @family, user: @user, start_year: 2026, entity: other_entity)
+    end
+  end
+
+  private
+
+    def create_receipt(name:, date:, amount: nil, currency: "AUD", transaction: nil)
+      receipt = @family.receipts.new(user: @user, name:, purchased_on: date,
+        financial_entity: @entity, matched_transaction: transaction, tax_category_code: "business_other",
+        recorded_amount: amount, amount_currency: currency)
+      receipt.file.attach(io: StringIO.new("receipt bytes"), filename: "receipt.png", content_type: "image/png")
+      receipt.save!
+      receipt
+    end
+end

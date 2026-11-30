@@ -1,0 +1,80 @@
+class Family::TaxEvidenceReport
+  Row = Data.define(:code, :transaction_count, :transaction_aud, :transaction_unconverted_count,
+                    :receipt_count, :receipt_aud, :receipt_uncounted_count)
+
+  attr_reader :family, :user, :start_year, :entity
+
+  def initialize(family:, user:, start_year:, entity: nil)
+    raise ArgumentError, "User and financial entity must belong to the family" if
+      user.family_id != family.id || (entity && entity.family_id != family.id)
+
+    @family = family
+    @user = user
+    @start_year = start_year
+    @entity = entity
+  end
+
+  def start_date = Date.new(start_year, 7, 1)
+  def end_date = Date.new(start_year + 1, 6, 30)
+
+  def transactions
+    @transactions ||= begin
+      scope = family.transactions.visible.excluding_pending.merge(Entry.excluding_scheduled)
+        .where(accounts: { id: user.finance_accounts.select(:id) })
+        .where(entries: { date: start_date..end_date })
+        .where("transactions.tax_category_code IS NOT NULL OR (entries.excluded = FALSE AND transactions.transfer_id IS NULL)")
+      entity ? scope.where("COALESCE(transactions.financial_entity_id, accounts.financial_entity_id) = ?", entity.id) : scope
+    end
+  end
+
+  def unmatched_receipts
+    @unmatched_receipts ||= begin
+      scope = family.receipts.visible_to(user).unmatched
+        .for_financial_year(start_year, time_zone: family.resolved_time_zone)
+      entity ? scope.for_activity_financial_entity(entity.id) : scope
+    end
+  end
+
+  def rows
+    @rows ||= begin
+      transaction_values = transactions.group("transactions.tax_category_code").pluck(
+        Arel.sql("transactions.tax_category_code"),
+        Arel.sql("COUNT(*)"),
+        Arel.sql("COALESCE(SUM(CASE WHEN entries.currency = 'AUD' THEN ABS(entries.amount) ELSE 0 END), 0)"),
+        Arel.sql("COUNT(*) FILTER (WHERE entries.currency IS DISTINCT FROM 'AUD')")
+      ).index_by(&:first)
+      receipt_values = unmatched_receipts.group("receipts.tax_category_code").pluck(
+        Arel.sql("receipts.tax_category_code"),
+        Arel.sql("COUNT(*)"),
+        Arel.sql("COALESCE(SUM(CASE WHEN receipts.amount_currency = 'AUD' THEN receipts.recorded_amount ELSE 0 END), 0)"),
+        Arel.sql("COUNT(*) FILTER (WHERE receipts.amount_currency IS DISTINCT FROM 'AUD' OR receipts.recorded_amount IS NULL)")
+      ).index_by(&:first)
+
+      (transaction_values.keys | receipt_values.keys).sort_by { |code| [ code.nil? ? 0 : 1, TaxCategory.label(code).to_s ] }.map do |code|
+        transaction = transaction_values[code] || [ code, 0, 0, 0 ]
+        receipt = receipt_values[code] || [ code, 0, 0, 0 ]
+        Row.new(code:, transaction_count: transaction[1], transaction_aud: transaction[2],
+                transaction_unconverted_count: transaction[3], receipt_count: receipt[1],
+                receipt_aud: receipt[2], receipt_uncounted_count: receipt[3])
+      end
+    end
+  end
+
+  def filtered_transactions(code)
+    filter_code(transactions, code).includes(:financial_entity, entry: { account: :financial_entity })
+      .order("entries.date DESC, entries.id DESC")
+  end
+
+  def filtered_unmatched_receipts(code)
+    filter_code(unmatched_receipts, code).includes(:financial_entity, file_attachment: :blob)
+      .order(created_at: :desc, id: :desc)
+  end
+
+  private
+
+    def filter_code(scope, code)
+      return scope if code.nil?
+
+      scope.where(tax_category_code: code == "unclassified" ? nil : code)
+    end
+end

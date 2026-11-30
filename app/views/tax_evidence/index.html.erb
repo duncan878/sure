@@ -1,0 +1,109 @@
+<% content_for :page_header do %>
+  <div class="mb-6 space-y-2">
+    <h1 class="text-xl lg:text-3xl font-medium text-primary"><%= t("sure_family.tax_evidence.title") %></h1>
+    <p class="text-sm text-secondary"><%= t("sure_family.tax_evidence.description") %></p>
+  </div>
+<% end %>
+
+<div class="space-y-6">
+  <%= form_with url: tax_evidence_path, method: :get, class: "bg-container rounded-xl shadow-border-xs p-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4 items-end" do %>
+    <div>
+      <%= label_tag :financial_year, t("sure_family.receipts.filter_financial_year"), class: "block text-sm text-secondary" %>
+      <%= select_tag :financial_year,
+        options_for_select(((@financial_year - 5)..(@financial_year + 1)).to_a.reverse.map { |year|
+          [t("sure_family.receipts.financial_year_option", start: year, end: year + 1), year]
+        }, @financial_year),
+        class: "w-full rounded-lg border border-secondary bg-container text-primary p-2" %>
+    </div>
+    <div>
+      <%= label_tag :financial_entity_id, t("sure_family.entities.title"), class: "block text-sm text-secondary" %>
+      <%= select_tag :financial_entity_id,
+        options_for_select([[t("sure_family.entities.all"), ""]] + Current.family.financial_entities.order(:name).pluck(:name, :id), @entity&.id),
+        class: "w-full rounded-lg border border-secondary bg-container text-primary p-2" %>
+    </div>
+    <div>
+      <%= label_tag :tax_category_code, t("sure_family.tax.title"), class: "block text-sm text-secondary" %>
+      <%= select_tag :tax_category_code,
+        options_for_select([[t("sure_family.tax_evidence.all_categories"), ""], [t("sure_family.tax.unclassified"), "unclassified"]], @category_code) +
+          grouped_options_for_select(TaxCategory.option_groups, @category_code),
+        class: "w-full rounded-lg border border-secondary bg-container text-primary p-2" %>
+    </div>
+    <%= render DS::Button.new(text: t("sure_family.tax_evidence.show"), type: :submit) %>
+  <% end %>
+
+  <p class="text-sm text-secondary"><%= t("sure_family.tax_evidence.amount_note") %></p>
+
+  <section class="bg-container rounded-xl shadow-border-xs p-4 space-y-3">
+    <h2 class="text-lg font-medium text-primary"><%= t("sure_family.tax_evidence.summary") %></h2>
+    <% if @report.rows.empty? %>
+      <p class="text-sm text-secondary"><%= t("sure_family.tax_evidence.empty") %></p>
+    <% else %>
+      <%= render DS::Table.new(rows: @report.rows, label: t("sure_family.tax_evidence.summary")) do |table| %>
+        <% table.with_column(t("sure_family.tax.title")) do |row| %>
+          <%= link_to(row.code ? TaxCategory.label(row.code) : t("sure_family.tax.unclassified"),
+            tax_evidence_path(financial_year: @financial_year, financial_entity_id: @entity&.id,
+              tax_category_code: row.code || "unclassified"), class: "text-primary underline") %>
+        <% end %>
+        <% table.with_column(t("sure_family.tax_evidence.transactions"), numeric: true) do |row| %>
+          <span class="privacy-sensitive"><%= format_money(Money.new(row.transaction_aud, "AUD")) %></span>
+          <span class="text-secondary">(<%= row.transaction_count %>)</span>
+        <% end %>
+        <% table.with_column(t("sure_family.tax_evidence.unmatched_receipts"), numeric: true) do |row| %>
+          <span class="privacy-sensitive"><%= format_money(Money.new(row.receipt_aud, "AUD")) %></span>
+          <span class="text-secondary">(<%= row.receipt_count %>)</span>
+        <% end %>
+        <% table.with_column(t("sure_family.tax_evidence.uncounted"), numeric: true) do |row| %>
+          <%= row.transaction_unconverted_count + row.receipt_uncounted_count %>
+        <% end %>
+      <% end %>
+    <% end %>
+  </section>
+
+  <section class="bg-container rounded-xl shadow-border-xs p-4 space-y-3">
+    <h2 class="text-lg font-medium text-primary"><%= t("sure_family.tax_evidence.transactions") %> (<%= @transaction_pagy.count %>)</h2>
+    <% if @transactions.empty? %>
+      <p class="text-sm text-secondary"><%= t("sure_family.tax_evidence.no_transactions") %></p>
+    <% else %>
+      <%= render DS::Table.new(rows: @transactions, label: t("sure_family.tax_evidence.transactions")) do |table| %>
+        <% table.with_column(t("sure_family.tax_evidence.record")) do |transaction| %>
+          <%= link_to transaction.entry.name, transaction_path(transaction.entry), class: "text-primary underline" %>
+          <span class="text-sm text-secondary"><%= l(transaction.entry.date) %></span>
+        <% end %>
+        <% table.with_column(t("sure_family.entities.title")) do |transaction| %>
+          <%= transaction.effective_financial_entity&.name || t("sure_family.entities.unassigned") %>
+        <% end %>
+        <% table.with_column(t("sure_family.tax.title")) do |transaction| %>
+          <%= TaxCategory.label(transaction.tax_category_code) || t("sure_family.tax.unclassified") %>
+        <% end %>
+        <% table.with_column(t("sure_family.tax_evidence.recorded_amount"), numeric: true, class: "privacy-sensitive") do |transaction| %>
+          <%= number_to_currency(transaction.entry.amount.abs, unit: "#{transaction.entry.currency} ", precision: 2) %>
+        <% end %>
+      <% end %>
+    <% end %>
+    <%= render "shared/pagination", pagy: @transaction_pagy if @transaction_pagy.pages > 1 %>
+  </section>
+
+  <section class="bg-container rounded-xl shadow-border-xs p-4 space-y-3">
+    <h2 class="text-lg font-medium text-primary"><%= t("sure_family.tax_evidence.unmatched_receipts") %> (<%= @receipt_pagy.count %>)</h2>
+    <% if @receipts.empty? %>
+      <p class="text-sm text-secondary"><%= t("sure_family.tax_evidence.no_receipts") %></p>
+    <% else %>
+      <%= render DS::Table.new(rows: @receipts, label: t("sure_family.tax_evidence.unmatched_receipts")) do |table| %>
+        <% table.with_column(t("sure_family.tax_evidence.record")) do |receipt| %>
+          <%= link_to receipt.name, receipts_path(receipt_id: receipt.id, anchor: "receipt-#{receipt.id}"), class: "text-primary underline" %>
+          <span class="text-sm text-secondary"><%= l(receipt.financial_year_date) %></span>
+        <% end %>
+        <% table.with_column(t("sure_family.entities.title")) do |receipt| %>
+          <%= receipt.financial_entity&.name || t("sure_family.entities.unassigned") %>
+        <% end %>
+        <% table.with_column(t("sure_family.tax.title")) do |receipt| %>
+          <%= TaxCategory.label(receipt.tax_category_code) || t("sure_family.tax.unclassified") %>
+        <% end %>
+        <% table.with_column(t("sure_family.tax_evidence.recorded_amount"), numeric: true, class: "privacy-sensitive") do |receipt| %>
+          <%= receipt.recorded_amount ? number_to_currency(receipt.recorded_amount, unit: "#{receipt.amount_currency} ", precision: 2) : t("sure_family.tax_evidence.amount_missing") %>
+        <% end %>
+      <% end %>
+    <% end %>
+    <%= render "shared/pagination", pagy: @receipt_pagy if @receipt_pagy.pages > 1 %>
+  </section>
+</div>

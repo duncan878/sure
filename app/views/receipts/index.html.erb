@@ -2,6 +2,7 @@
 
 <div class="space-y-6">
   <p class="text-sm text-secondary"><%= t("sure_family.receipts.description") %></p>
+  <p><%= link_to t("sure_family.tax_evidence.title"), tax_evidence_path, class: "text-sm text-primary underline" %></p>
   <% if @tax_review_tag %>
     <p><%= link_to t("sure_family.tax.review_queue"), receipts_path(tag_id: @tax_review_tag.id), class: "text-sm text-primary underline" %></p>
   <% end %>
@@ -141,7 +142,7 @@
       </div>
     <% end %>
     <% if @unmatched_receipts.empty? %>
-      <p class="text-sm text-secondary"><%= t(@receipt_query.present? || @entity_filter_id.present? || @tag_filter_id.present? || @property_filter_id.present? || @financial_year ? "sure_family.receipts.no_receipt_results" : "sure_family.receipts.empty_inbox") %></p>
+      <p class="text-sm text-secondary"><%= t(@receipt_query.present? || @entity_filter_id.present? || @tag_filter_id.present? || @property_filter_id.present? || @receipt_filter_id.present? || @financial_year ? "sure_family.receipts.no_receipt_results" : "sure_family.receipts.empty_inbox") %></p>
     <% else %>
       <%= render partial: "receipt", collection: @unmatched_receipts %>
     <% end %>
