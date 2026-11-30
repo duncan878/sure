@@ -9,6 +9,9 @@
   <% end %>
   <% if receipt.property_account %>
     <p class="text-sm text-secondary"><%= t("sure_family.receipts.linked_property", property: receipt.property_account.name) %></p>
+    <% if (ownership_split = @property_ownership_splits[receipt.id]) %>
+      <%= render "receipts/property_ownership_split", split: ownership_split, receipt: receipt %>
+    <% end %>
   <% end %>
   <%= render "receipts/tax_evidence_summary", receipt: receipt %>
   <% if (duplicate_count = @duplicate_counts.fetch(receipt.id, 0)).positive? %>

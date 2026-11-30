@@ -40,6 +40,50 @@ class ReceiptsControllerTest < ActionDispatch::IntegrationTest
     assert_select "#unmatched-receipts article", count: 0
   end
 
+  test "shows a gross ownership reference only for confirmed receipt facts" do
+    property = accounts(:property)
+    duncan = @user.family.financial_entities.create!(name: "Duncan", kind: "personal")
+    milly = @user.family.financial_entities.create!(name: "Milly", kind: "personal")
+    @user.family.property_ownership_periods.create!(property_account: property, financial_entity: duncan,
+      share_bps: 6000, start_on: Date.new(2026, 7, 1))
+    @user.family.property_ownership_periods.create!(property_account: property, financial_entity: milly,
+      share_bps: 4000, start_on: Date.new(2026, 7, 1))
+    receipt = @user.family.receipts.create!(user: @user, name: "House supplies", property_account: property,
+      purchased_on: Date.new(2026, 7, 2), recorded_amount: BigDecimal("10.01"), amount_currency: "AUD",
+      file: fixture_file_upload("profile_image.png", "image/png"))
+
+    get receipts_path
+
+    assert_response :success
+    assert_select "#unmatched-receipts article", text: /Duncan: 60% · AUD \$6\.01/
+    assert_select "#unmatched-receipts article", text: /Milly: 40% · AUD \$4\.00/
+    assert_select "#unmatched-receipts article", text: /Gross ownership reference only/
+
+    receipt.update!(purchased_on: nil, suggested_purchased_on: Date.new(2026, 7, 2))
+    get receipts_path
+
+    assert_select "#unmatched-receipts article", text: /Confirm the purchase date to use the ownership shares/
+    assert_select "#unmatched-receipts article", text: /Duncan: 60% · AUD \$6\.01/, count: 0
+  end
+
+  test "does not show property owner shares when the receipt user cannot access the property account" do
+    property = accounts(:property)
+    owner = @user.family.financial_entities.create!(name: "Private owner", kind: "personal")
+    @user.family.property_ownership_periods.create!(property_account: property, financial_entity: owner,
+      share_bps: 10_000, start_on: Date.new(2026, 7, 1))
+    member = users(:family_member)
+    member.family.receipts.create!(user: member, name: "Member evidence", property_account: property,
+      purchased_on: Date.new(2026, 7, 2), recorded_amount: 10, amount_currency: "AUD",
+      file: fixture_file_upload("profile_image.png", "image/png"))
+
+    sign_in member
+    get receipts_path
+
+    assert_select "#unmatched-receipts article", text: /Member evidence/
+    assert_select "#unmatched-receipts article li", text: /Private owner/, count: 0
+    assert_select "#unmatched-receipts article", text: /Property ownership reference/, count: 0
+  end
+
   test "rejects a property outside the user's accessible accounts" do
     other_user = users(:empty)
     other_property = other_user.family.accounts.create!(

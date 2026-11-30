@@ -39,6 +39,17 @@ class ReceiptsController < ApplicationController
     end
     @entities = Current.family.financial_entities.order(:name)
     @property_accounts = Current.user.accessible_accounts.where(accountable_type: "Property").order(:name).load
+    displayed_receipts = @unmatched_receipts + @matched_receipts
+    accessible_property_ids = @property_accounts.map(&:id).to_set
+    property_ids = displayed_receipts.filter_map(&:property_account_id).uniq & accessible_property_ids.to_a
+    periods_by_property = Current.family.property_ownership_periods.where(property_account_id: property_ids)
+      .includes(:financial_entity).group_by(&:property_account_id)
+    @property_ownership_splits = displayed_receipts.each_with_object({}) do |receipt, splits|
+      next unless accessible_property_ids.include?(receipt.property_account_id)
+
+      splits[receipt.id] = Receipt::PropertyOwnershipSplit.call(
+        receipt, periods: periods_by_property.fetch(receipt.property_account_id, []))
+    end
     @categories = Current.family.categories.alphabetically_by_hierarchy.load
     @tags = Current.family.tags.alphabetically.load
     @transactions = @transaction_query.present? ? matching_transactions.load : []

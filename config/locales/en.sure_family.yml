@@ -118,6 +118,20 @@ en:
       linked_property: "Property: %{property}"
       property_help: "Links the full receipt to a property. Ownership and tax treatment are recorded separately."
       add_property: Add a property in Sure.
+      ownership_split:
+        title: Property ownership reference
+        date: "Confirmed purchase date: %{date}"
+        gross_amounts: Gross shares of the confirmed AUD receipt total
+        share_amount: "%{owner}: %{percentage}% · AUD %{amount}"
+        share_percentage: "%{owner}: %{percentage}%"
+        missing_date: Confirm the purchase date to use the ownership shares that applied then.
+        missing_shares: Record the property's legal ownership shares for this date.
+        incomplete_shares: "Recorded shares total %{percentage}%. Complete 100% before amounts can be shown."
+        invalid_shares: "Recorded shares total %{percentage}%. Review them before amounts can be shown."
+        missing_amount: Confirm the receipt total to show gross owner amounts.
+        non_aud_amount: "This receipt is in %{currency}. Gross owner amounts are shown only for confirmed AUD totals."
+        edit_shares: Edit property ownership shares
+        review_note: Gross ownership reference only. Confirm deductible use, GST and tax treatment separately.
       possible_duplicate_upload:
         one: "Possible duplicate upload: 1 other saved receipt"
         other: "Possible duplicate upload: %{count} other saved receipts"
