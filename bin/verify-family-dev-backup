@@ -29,6 +29,22 @@ fi
 docker compose -f "$compose" exec -T db createdb -U sure_dev "$restore_db"
 docker compose -f "$compose" exec -T db pg_restore -U sure_dev --no-owner --no-acl -d "$restore_db" < "$backup_dir/db.dump"
 
+if [ -f "$backup_dir/tags.csv" ] || [ -f "$backup_dir/taggings.csv" ]; then
+  if [ ! -f "$backup_dir/tags.csv" ] || [ ! -f "$backup_dir/taggings.csv" ]; then
+    echo "Backup has an incomplete tag evidence snapshot" >&2
+    exit 1
+  fi
+  docker compose -f "$compose" exec -T db psql -U sure_dev -d "$restore_db" -X -q -c \
+    "COPY (SELECT id, family_id, name, color FROM tags ORDER BY id) TO STDOUT WITH CSV" > "$restore_storage/tags.csv"
+  docker compose -f "$compose" exec -T db psql -U sure_dev -d "$restore_db" -X -q -c \
+    "COPY (SELECT id, tag_id, taggable_type, taggable_id FROM taggings ORDER BY id) TO STDOUT WITH CSV" > "$restore_storage/taggings.csv"
+  if ! cmp -s "$backup_dir/tags.csv" "$restore_storage/tags.csv" ||
+     ! cmp -s "$backup_dir/taggings.csv" "$restore_storage/taggings.csv"; then
+    echo "Restored tags or tag assignments differ from the backup snapshot" >&2
+    exit 1
+  fi
+fi
+
 tables=$(docker compose -f "$compose" exec -T db psql -U sure_dev -d "$restore_db" -Atc \
   "SELECT tablename FROM pg_tables WHERE schemaname='public' AND tablename IN ('financial_entities', 'receipts') ORDER BY tablename")
 if [ "$tables" != "$(printf 'financial_entities\nreceipts')" ]; then
@@ -110,5 +126,5 @@ while IFS='|' read -r key checksum; do
 done < "$restore_storage/blobs.tsv"
 
 counts=$(docker compose -f "$compose" exec -T db psql -U sure_dev -d "$restore_db" -Atc \
-  "SELECT 'entities=' || (SELECT count(*) FROM financial_entities) || ', receipts=' || (SELECT count(*) FROM receipts) || ', files=' || (SELECT count(*) FROM active_storage_attachments)")
+  "SELECT 'entities=' || (SELECT count(*) FROM financial_entities) || ', tags=' || (SELECT count(*) FROM tags) || ', taggings=' || (SELECT count(*) FROM taggings) || ', receipts=' || (SELECT count(*) FROM receipts) || ', files=' || (SELECT count(*) FROM active_storage_attachments)")
 printf 'Restore verified: %s\n' "$counts"
