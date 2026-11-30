@@ -8,6 +8,7 @@ class Transaction < ApplicationRecord
   has_many :receipts, foreign_key: :transaction_id, inverse_of: :matched_transaction, dependent: :nullify
   validate :financial_entity_belongs_to_family
   validates :tax_category_code, inclusion: { in: TaxCategory::CODES }, allow_nil: true
+  validates :deductible_use_percentage, numericality: { greater_than_or_equal_to: 0, less_than_or_equal_to: 100 }, allow_nil: true
   before_validation { self.tax_category_code = tax_category_code.presence }
 
   def effective_financial_entity
@@ -784,6 +785,9 @@ class Transaction < ApplicationRecord
         end
         if pending_transaction.is_a?(Transaction) && posted_tx.tax_category_code.nil? && pending_transaction.tax_category_code.present?
           tx_attrs[:tax_category_code] = pending_transaction.tax_category_code
+        end
+        if pending_transaction.is_a?(Transaction) && posted_tx.deductible_use_percentage.nil? && pending_transaction.deductible_use_percentage
+          tx_attrs[:deductible_use_percentage] = pending_transaction.deductible_use_percentage
         end
 
         posted_tx.update!(tx_attrs) if tx_attrs.any?

@@ -116,7 +116,7 @@ class ReceiptsControllerTest < ActionDispatch::IntegrationTest
 
   test "tax evidence category survives receipt capture and matching" do
     post receipts_path, params: { receipt: {
-      name: "Workshop supplies", tax_category_code: "business_repairs",
+      name: "Workshop supplies", tax_category_code: "business_repairs", deductible_use_percentage: "75",
       file: fixture_file_upload("profile_image.png", "image/png")
     } }
     receipt = @user.family.receipts.find_by!(name: "Workshop supplies")
@@ -129,11 +129,27 @@ class ReceiptsControllerTest < ActionDispatch::IntegrationTest
 
     assert_equal transaction, receipt.reload.matched_transaction
     assert_equal "business_repairs", transaction.reload.tax_category_code
+    assert_equal BigDecimal("75"), transaction.deductible_use_percentage
     assert receipt.file.attached?
 
-    patch receipt_path(receipt), params: { receipt: { tax_category_code: "business_other" } }
+    patch receipt_path(receipt), params: { receipt: { tax_category_code: "business_other", deductible_use_percentage: "60" } }
     assert_equal "business_other", receipt.reload.tax_category_code
     assert_equal "business_other", transaction.reload.tax_category_code
+    assert_equal BigDecimal("60"), transaction.deductible_use_percentage
+  end
+
+  test "a conflicting deductible-use percentage keeps the receipt in the inbox" do
+    receipt = @user.family.receipts.create!(user: @user, name: "Shared supplies", deductible_use_percentage: 75,
+      file: fixture_file_upload("profile_image.png", "image/png"))
+    transaction = transactions(:one)
+    transaction.update!(deductible_use_percentage: 50)
+
+    patch receipt_path(receipt), params: { transaction_id: transaction.id }
+
+    assert_redirected_to receipts_path
+    assert_nil receipt.reload.transaction_id
+    assert_equal BigDecimal("75"), receipt.deductible_use_percentage
+    assert_equal BigDecimal("50"), transaction.reload.deductible_use_percentage
   end
 
   test "a conflicting tax category keeps the receipt in the inbox" do

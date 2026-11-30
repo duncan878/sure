@@ -13,7 +13,7 @@ class Family::EvidenceArchiveTest < ActiveSupport::TestCase
     account = accounts(:depository)
     account.update!(financial_entity: entity)
     transaction = transactions(:one)
-    transaction.update!(financial_entity: entity, tax_category_code: "business_repairs")
+    transaction.update!(financial_entity: entity, tax_category_code: "business_repairs", deductible_use_percentage: 75)
     receipt = create_receipt(@source, @source_user, entity, transaction, "portable receipt bytes")
     receipt.update!(category: categories(:food_and_drink), recorded_amount: BigDecimal("42.35"), amount_currency: "AUD",
                     gst_shown_amount_aud: BigDecimal("3.85"), deductible_use_percentage: BigDecimal("75"),
@@ -25,7 +25,7 @@ class Family::EvidenceArchiveTest < ActiveSupport::TestCase
 
     Zip::File.open_buffer(export) do |zipfile|
       manifest = JSON.parse(zipfile.read(Family::EvidenceArchive::MANIFEST_PATH))
-      assert_equal 10, manifest.fetch("version")
+      assert_equal 11, manifest.fetch("version")
       assert_equal @source.id, manifest.fetch("source_family_id")
       assert_equal [ receipt.id ], manifest.fetch("receipts").map { |row| row.fetch("id") }
       assert_equal "42.35", manifest.fetch("receipts").first.fetch("recorded_amount")
@@ -36,6 +36,8 @@ class Family::EvidenceArchiveTest < ActiveSupport::TestCase
       assert_equal "business_repairs", manifest.fetch("receipts").first.fetch("tax_category_code")
       assert_equal [ { "transaction_id" => transaction.id, "tax_category_code" => "business_repairs" } ],
         manifest.fetch("transaction_tax_categories")
+      assert_equal [ { "transaction_id" => transaction.id, "deductible_use_percentage" => "75.0" } ],
+        manifest.fetch("transaction_deductible_uses")
       assert_equal accounts(:property).id, manifest.fetch("receipts").first.fetch("property_account_id")
       assert_equal [ tags(:one).id ], manifest.fetch("receipts").first.fetch("tag_ids")
       assert_includes manifest.fetch("tags").map { |row| row.fetch("id") }, tags(:one).id
@@ -176,6 +178,35 @@ class Family::EvidenceArchiveTest < ActiveSupport::TestCase
     assert_equal "older receipt bytes", imported.file.download
   end
 
+  test "an older archive restores an unambiguous matched receipt percentage" do
+    transaction = transactions(:one)
+    receipt = create_receipt(@source, @source_user, nil, transaction, "legacy percentage bytes")
+    receipt.update!(deductible_use_percentage: 75)
+    export = Family::DataExporter.new(@source).generate_export
+    legacy = Zip::OutputStream.write_buffer do |output|
+      Zip::File.open_buffer(export) do |input|
+        input.each do |entry|
+          output.put_next_entry(entry.name)
+          if entry.name == Family::EvidenceArchive::MANIFEST_PATH
+            manifest = JSON.parse(input.read(entry.name))
+            manifest["version"] = 10
+            manifest.delete("transaction_deductible_uses")
+            output.write(manifest.to_json)
+          else
+            output.write(input.read(entry.name))
+          end
+        end
+      end
+    end
+
+    Zip::File.open_buffer(legacy) do |zipfile|
+      Family::EvidenceArchive.new(@source).import_from(zipfile, user: @source_user)
+    end
+
+    assert_equal BigDecimal("75"), transaction.reload.deductible_use_percentage
+    assert_equal BigDecimal("75"), receipt.reload.deductible_use_percentage
+  end
+
   test "missing evidence bytes reject the archive before creating entities" do
     entity = @source.financial_entities.create!(name: "Household evidence", kind: "household")
     create_receipt(@source, @source_user, entity, nil, "receipt bytes")
@@ -202,7 +233,7 @@ class Family::EvidenceArchiveTest < ActiveSupport::TestCase
     source_account = source_transaction.entry.account
     source_account.update!(financial_entity: entity)
     source_account.update!(owner_financial_entity: entity)
-    source_transaction.update!(financial_entity: entity, tax_category_code: "business_repairs")
+    source_transaction.update!(financial_entity: entity, tax_category_code: "business_repairs", deductible_use_percentage: 75)
     receipt = create_receipt(@source, @source_user, entity, source_transaction, "mapped receipt bytes")
     receipt.update!(tax_category_code: "business_repairs")
 
@@ -226,11 +257,13 @@ class Family::EvidenceArchiveTest < ActiveSupport::TestCase
       assert_equal 1, result[:account_owner_assignments_applied]
       assert_equal 1, result[:transaction_assignments_applied]
       assert_equal 1, result[:transaction_tax_categories_applied]
+      assert_equal 1, result[:transaction_deductible_uses_applied]
       assert_equal 0, result[:receipt_matches_unresolved]
       assert_equal "Business activity", target_account.reload.financial_entity.name
       assert_equal "Business activity", target_account.reload.owner_financial_entity.name
       assert_equal "Business activity", target_transaction.reload.financial_entity.name
       assert_equal "business_repairs", target_transaction.tax_category_code
+      assert_equal BigDecimal("75"), target_transaction.deductible_use_percentage
       assert_equal target_transaction, @target.receipts.find(receipt.id).matched_transaction
       assert_equal "business_repairs", @target.receipts.find(receipt.id).tax_category_code
     end
@@ -297,7 +330,7 @@ class Family::EvidenceArchiveTest < ActiveSupport::TestCase
 
     Zip::File.open_buffer(Family::DataExporter.new(@source).generate_export) do |zipfile|
       manifest = JSON.parse(zipfile.read(Family::EvidenceArchive::MANIFEST_PATH))
-      assert_equal 10, manifest.fetch("version")
+      assert_equal 11, manifest.fetch("version")
       assert_equal "original invoice bytes", zipfile.read("evidence/transaction_attachments/#{source_attachment_id}")
 
       result = Family::EvidenceArchive.new(@target).import_from(zipfile, user: @target_user, import_session: session)

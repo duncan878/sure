@@ -1037,6 +1037,7 @@ class Family::DataImporter
           kind: data["kind"] || "standard"
         }
         transaction_attributes[:tax_category_code] = data["tax_category_code"] if data.key?("tax_category_code")
+        transaction_attributes[:deductible_use_percentage] = data["deductible_use_percentage"] if data.key?("deductible_use_percentage")
         transaction.assign_attributes(transaction_attributes)
         # Source-system metadata, such as the ID that lets a later import from
         # that system recognise the transaction, kept out of external_id so

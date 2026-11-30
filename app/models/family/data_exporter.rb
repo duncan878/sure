@@ -12,7 +12,7 @@ class Family::DataExporter
   ].freeze
   ENTITY_TRANSACTIONS_CSV_HEADERS = %w[
     transaction_id entry_id date financial_year_start payment_account payment_account_owner_entity
-    account_default_activity_entity activity_entity activity_entity_source amount currency name category tax_category_code
+    account_default_activity_entity activity_entity activity_entity_source amount currency name category tax_category_code estimated_deductible_use_percent
     tags notes receipt_ids evidence_paths
   ].freeze
 
@@ -178,7 +178,7 @@ class Family::DataExporter
               receipt.suggested_amount&.to_s("F"),
               receipt.gst_shown_amount_aud&.to_s("F"),
               receipt.suggested_gst_amount_aud&.to_s("F"),
-              receipt.deductible_use_percentage&.to_s("F"),
+              receipt.activity_deductible_use_percentage&.to_s("F"),
               receipt.tags.map(&:name).sort.join("; "),
               receipt.notes,
               "evidence/receipts/#{receipt.id}"
@@ -217,6 +217,7 @@ class Family::DataExporter
               entry.name,
               transaction.category&.name,
               transaction.tax_category_code,
+              transaction.deductible_use_percentage&.to_s("F"),
               transaction.tags.map(&:name).sort.join("; "),
               entry.notes,
               receipts.map(&:id).join("; "),
@@ -544,6 +545,7 @@ class Family::DataExporter
           excluded: transaction.entry.excluded,
           category_id: transaction.category_id,
           tax_category_code: transaction.tax_category_code,
+          deductible_use_percentage: transaction.deductible_use_percentage,
           merchant_id: transaction.merchant_id,
           tag_ids: transaction.tag_ids,
           kind: transaction.kind,

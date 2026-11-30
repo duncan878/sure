@@ -154,11 +154,12 @@ en:
       suggested_gst: "Suggested GST printed: AUD %{amount}. Check it against the receipt."
       save_details: Save receipt details
       details_saved: Receipt details saved.
-      matched_details_note: Entity and category choices update the linked expense when you can edit it. Use account default to clear the entity override. Receipt date and total edits do not change the transaction.
+      matched_details_note: Entity, category, and deductible-use choices update the linked expense when you can edit it. Use account default to clear the entity override. Receipt date and total edits do not change the transaction.
       linked_expense_tags: "Expense tags: %{tags}. Change these from the transaction."
-      allocation_update_not_allowed: You cannot change the linked transaction's entity or category from this account.
+      allocation_update_not_allowed: You cannot change the linked transaction's entity, category, or deductible use from this account.
       entity_match_conflict: This receipt and transaction have different entity allocations. Change one allocation before matching them.
       category_match_conflict: This receipt and transaction have different manually assigned categories. Change one category before matching them.
+      deductible_use_match_conflict: This receipt and transaction have different deductible-use percentages. Change one percentage before matching them.
       manual_expense_match_locked: Use Review bank match to move this receipt from its manual expense to an imported payment.
       create_manual_expense: Create manual expense
       manual_expense_title: Manual expense from receipt
@@ -284,6 +285,8 @@ en:
       uncounted: Without AUD amount
       record: Record
       recorded_amount: Recorded amount
+      use_percentage: Estimated deductible use
+      use_not_recorded: Not recorded
       amount_missing: Amount missing
       empty: No records in this financial year.
       no_transactions: No transactions match these filters.

@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_11_30_050000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_01_010000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pgcrypto"
@@ -2991,6 +2991,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_30_050000) do
     t.datetime "updated_at", null: false
     t.uuid "financial_entity_id"
     t.string "tax_category_code"
+    t.decimal "deductible_use_percentage", precision: 5, scale: 2
     t.index "(((extra -> 'goal'::text) ->> 'pledge_id'::text))", name: "ix_transactions_extra_goal_pledge_id", unique: true, where: "(((extra -> 'goal'::text) ->> 'pledge_id'::text) IS NOT NULL)"
     t.index ["category_id"], name: "index_transactions_on_category_id"
     t.index ["external_id"], name: "index_transactions_on_external_id"
@@ -3001,6 +3002,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_30_050000) do
     t.index ["merchant_id"], name: "index_transactions_on_merchant_id"
     t.index ["tax_category_code"], name: "index_transactions_on_tax_category_code"
     t.index ["transfer_id"], name: "index_transactions_on_transfer_id"
+    t.check_constraint "deductible_use_percentage IS NULL OR deductible_use_percentage >= 0::numeric AND deductible_use_percentage <= 100::numeric", name: "chk_transactions_deductible_use_percentage"
   end
 
   create_table "transfers", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|

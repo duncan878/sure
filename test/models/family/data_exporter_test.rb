@@ -219,7 +219,7 @@ class Family::DataExporterTest < ActiveSupport::TestCase
     )
     transaction = account.entries.create!(
       name: "Business supplies", date: Date.new(2026, 7, 12), amount: 42.35,
-      currency: "AUD", entryable: Transaction.new(financial_entity: activity)
+      currency: "AUD", entryable: Transaction.new(financial_entity: activity, deductible_use_percentage: 75)
     ).transaction
     transaction.attachments.attach(io: StringIO.new("synthetic invoice bytes"), filename: "invoice.pdf", content_type: "application/pdf")
     default_transaction = account.entries.create!(
@@ -292,6 +292,7 @@ class Family::DataExporterTest < ActiveSupport::TestCase
       assert_equal "Household", entity_row["account_default_activity_entity"]
       assert_equal "Workshop", entity_row["activity_entity"]
       assert_equal "transaction", entity_row["activity_entity_source"]
+      assert_equal "75.0", entity_row["estimated_deductible_use_percent"]
       assert_equal receipt.id, entity_row["receipt_ids"]
       assert_includes entity_row["evidence_paths"], "evidence/receipts/#{receipt.id}"
       assert_includes entity_row["evidence_paths"], "evidence/transaction_attachments/#{transaction.attachments.first.id}"

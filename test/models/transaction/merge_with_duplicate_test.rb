@@ -62,7 +62,7 @@ class Transaction::MergeWithDuplicateTest < ActiveSupport::TestCase
 
   test "preserves entity assignment and matched receipt when pending merges" do
     entity = @family.financial_entities.create!(name: "Business", kind: "business")
-    @pending_entry.transaction.update!(financial_entity: entity)
+    @pending_entry.transaction.update!(financial_entity: entity, deductible_use_percentage: 75)
     file = File.open(file_fixture("profile_image.png"))
     receipt = @family.receipts.create!(
       user: users(:family_admin), name: "Evidence", matched_transaction: @pending_entry.transaction,
@@ -72,6 +72,7 @@ class Transaction::MergeWithDuplicateTest < ActiveSupport::TestCase
     assert @pending_entry.transaction.merge_with_duplicate!
 
     assert_equal entity, @posted_entry.transaction.reload.financial_entity
+    assert_equal BigDecimal("75"), @posted_entry.transaction.deductible_use_percentage
     assert_equal @posted_entry.transaction, receipt.reload.matched_transaction
     assert receipt.file.attached?
   ensure

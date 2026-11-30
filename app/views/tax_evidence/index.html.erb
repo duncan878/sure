@@ -129,6 +129,9 @@
         <% table.with_column(t("sure_family.tax.title")) do |transaction| %>
           <%= TaxCategory.label(transaction.tax_category_code) || t("sure_family.tax.unclassified") %>
         <% end %>
+        <% table.with_column(t("sure_family.tax_evidence.use_percentage")) do |transaction| %>
+          <%= transaction.deductible_use_percentage ? "#{number_with_precision(transaction.deductible_use_percentage, precision: 2, strip_insignificant_zeros: true)}%" : t("sure_family.tax_evidence.use_not_recorded") %>
+        <% end %>
         <% table.with_column(t("sure_family.tax_evidence.recorded_amount"), numeric: true, class: "privacy-sensitive") do |transaction| %>
           <%= number_to_currency(transaction.entry.amount.abs, unit: "#{transaction.entry.currency} ", precision: 2) %>
         <% end %>
@@ -152,6 +155,9 @@
         <% end %>
         <% table.with_column(t("sure_family.tax.title")) do |receipt| %>
           <%= TaxCategory.label(receipt.tax_category_code) || t("sure_family.tax.unclassified") %>
+        <% end %>
+        <% table.with_column(t("sure_family.tax_evidence.use_percentage")) do |receipt| %>
+          <%= receipt.deductible_use_percentage ? "#{number_with_precision(receipt.deductible_use_percentage, precision: 2, strip_insignificant_zeros: true)}%" : t("sure_family.tax_evidence.use_not_recorded") %>
         <% end %>
         <% table.with_column(t("sure_family.tax_evidence.recorded_amount"), numeric: true, class: "privacy-sensitive") do |receipt| %>
           <%= receipt.recorded_amount ? number_to_currency(receipt.recorded_amount, unit: "#{receipt.amount_currency} ", precision: 2) : t("sure_family.tax_evidence.amount_missing") %>

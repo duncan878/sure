@@ -38,12 +38,14 @@ class Family::DataImporterTest < ActiveSupport::TestCase
     account = source.accounts.create!(name: "Source account", balance: 0, currency: "AUD",
       accountable: Depository.new)
     account.entries.create!(name: "Workshop supplies", date: Date.new(2026, 7, 1),
-      amount: 42, currency: "AUD", entryable: Transaction.new(tax_category_code: "business_repairs"))
+      amount: 42, currency: "AUD", entryable: Transaction.new(tax_category_code: "business_repairs", deductible_use_percentage: 75))
 
     Family::DataImporter.new(@family, full_export_ndjson(source)).import!
 
     assert_equal "business_repairs", @family.accounts.find_by!(name: "Source account")
       .entries.find_by!(name: "Workshop supplies").transaction.tax_category_code
+    assert_equal BigDecimal("75"), @family.accounts.find_by!(name: "Source account")
+      .entries.find_by!(name: "Workshop supplies").transaction.deductible_use_percentage
   end
 
   test "an older import without a tax category keeps an existing classification" do
@@ -52,19 +54,24 @@ class Family::DataImporterTest < ActiveSupport::TestCase
       currency: "AUD", accountable_type: "Depository" } }
     transaction = { type: "Transaction", data: { id: "old-transaction", account_id: "old-account",
       date: "2026-07-01", amount: "42", currency: "AUD", name: "Workshop supplies",
-      tax_category_code: "business_repairs" } }
+      tax_category_code: "business_repairs", deductible_use_percentage: "75" } }
 
     Family::DataImporter.new(@family, build_ndjson([ account, transaction ]), import_session: session).import!
     imported = @family.accounts.find_by!(name: "Tax account").entries.find_by!(name: "Workshop supplies").transaction
     assert_equal "business_repairs", imported.tax_category_code
+    assert_equal BigDecimal("75"), imported.deductible_use_percentage
 
     transaction[:data].delete(:tax_category_code)
+    transaction[:data].delete(:deductible_use_percentage)
     Family::DataImporter.new(@family, build_ndjson([ account, transaction ]), import_session: session).import!
     assert_equal "business_repairs", imported.reload.tax_category_code
+    assert_equal BigDecimal("75"), imported.deductible_use_percentage
 
     transaction[:data][:tax_category_code] = nil
+    transaction[:data][:deductible_use_percentage] = nil
     Family::DataImporter.new(@family, build_ndjson([ account, transaction ]), import_session: session).import!
     assert_nil imported.reload.tax_category_code
+    assert_nil imported.deductible_use_percentage
   end
 
   test "round trips loan terms through full export" do
