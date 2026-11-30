@@ -46,6 +46,27 @@ class Family::DataImporterTest < ActiveSupport::TestCase
       .entries.find_by!(name: "Workshop supplies").transaction.tax_category_code
   end
 
+  test "an older import without a tax category keeps an existing classification" do
+    session = @family.import_sessions.create!(expected_chunks: 1)
+    account = { type: "Account", data: { id: "old-account", name: "Tax account", balance: "0",
+      currency: "AUD", accountable_type: "Depository" } }
+    transaction = { type: "Transaction", data: { id: "old-transaction", account_id: "old-account",
+      date: "2026-07-01", amount: "42", currency: "AUD", name: "Workshop supplies",
+      tax_category_code: "business_repairs" } }
+
+    Family::DataImporter.new(@family, build_ndjson([ account, transaction ]), import_session: session).import!
+    imported = @family.accounts.find_by!(name: "Tax account").entries.find_by!(name: "Workshop supplies").transaction
+    assert_equal "business_repairs", imported.tax_category_code
+
+    transaction[:data].delete(:tax_category_code)
+    Family::DataImporter.new(@family, build_ndjson([ account, transaction ]), import_session: session).import!
+    assert_equal "business_repairs", imported.reload.tax_category_code
+
+    transaction[:data][:tax_category_code] = nil
+    Family::DataImporter.new(@family, build_ndjson([ account, transaction ]), import_session: session).import!
+    assert_nil imported.reload.tax_category_code
+  end
+
   test "round trips loan terms through full export" do
     source_family = Family.create!(name: "Source Loan Family", currency: "EUR", locale: "en", date_format: "%Y-%m-%d")
     source_family.accounts.create!(
