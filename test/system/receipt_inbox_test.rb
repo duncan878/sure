@@ -31,6 +31,7 @@ class ReceiptInboxTest < ApplicationSystemTestCase
     page.execute_script("document.querySelector('#new_receipt_category_id').scrollIntoView({ block: 'center' })")
     find("#new_receipt_category_id").select("Test")
     find("select[name='receipt[property_account_id]']").select("123 Maybe Court")
+    fill_in "Estimated deductible use (%)", with: "75"
     click_button "Save receipt"
 
     assert_selector "h2", text: "Unmatched receipts (1)"
@@ -39,6 +40,7 @@ class ReceiptInboxTest < ApplicationSystemTestCase
     assert_nil receipt.transaction_id
     assert_equal categories(:one), receipt.category
     assert_equal accounts(:property), receipt.property_account
+    assert_equal BigDecimal("75"), receipt.deductible_use_percentage
 
     fill_in "Find a transaction to match", with: "Historical camera"
     within "#unmatched-receipts" do
@@ -53,6 +55,7 @@ class ReceiptInboxTest < ApplicationSystemTestCase
     assert_selector "h2", text: "Matched receipts (1)"
     assert_equal entry.transaction, receipt.reload.matched_transaction
     assert_equal categories(:one), entry.transaction.reload.category
+    assert_equal BigDecimal("75"), entry.transaction.deductible_use_percentage
     assert receipt.file.attached?
   end
 
