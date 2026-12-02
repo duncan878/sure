@@ -1,6 +1,7 @@
 import { Controller } from "@hotwired/stimulus";
 
 const pendingCameraKey = "sure-receipt-camera-pending";
+const preferredCameraKey = "sure-receipt-preferred-camera";
 
 export default class extends Controller {
   static targets = [
@@ -60,10 +61,17 @@ export default class extends Controller {
   }
 
   async changeCamera() {
-    await this.openCamera(this.cameraSelectTarget.value);
+    const deviceId = this.cameraSelectTarget.value;
+    if (await this.openCamera(deviceId, false)) {
+      try {
+        localStorage.setItem(preferredCameraKey, deviceId);
+      } catch {
+        // Camera selection still works when browser storage is unavailable.
+      }
+    }
   }
 
-  async openCamera(deviceId) {
+  async openCamera(deviceId, selectPreferred = true) {
     if (!navigator.mediaDevices?.getUserMedia) {
       this.statusTarget.textContent = this.unavailableValue;
       return;
@@ -89,14 +97,16 @@ export default class extends Controller {
       if (this.stream !== stream) return;
       this.panelTarget.hidden = false;
       this.statusTarget.textContent = "";
-      await this.showCameraChoices(stream);
+      await this.showCameraChoices(stream, selectPreferred);
+      return true;
     } catch {
       this.stopStream();
       this.statusTarget.textContent = this.unavailableValue;
+      return false;
     }
   }
 
-  async showCameraChoices(stream) {
+  async showCameraChoices(stream, selectPreferred) {
     if (!navigator.mediaDevices.enumerateDevices) return;
 
     try {
@@ -120,9 +130,37 @@ export default class extends Controller {
       }
       this.cameraSelectTarget.replaceChildren(...options);
       this.cameraChoiceTarget.hidden = false;
+
+      if (selectPreferred) {
+        const preferredId = this.preferredCameraId(devices);
+        if (preferredId && preferredId !== currentId) {
+          if (!(await this.openCamera(preferredId, false))) {
+            await this.openCamera(undefined, false);
+          }
+        }
+      }
     } catch {
       this.cameraChoiceTarget.hidden = true;
     }
+  }
+
+  preferredCameraId(devices) {
+    try {
+      const savedId = localStorage.getItem(preferredCameraKey);
+      if (devices.some((device) => device.deviceId === savedId)) return savedId;
+    } catch {
+      // Fall back to a camera label when browser storage is unavailable.
+    }
+
+    const rearCameras = devices.filter(
+      (device) =>
+        /back|rear|environment/i.test(device.label) &&
+        !/ultra[ -]?wide|telephoto|macro|depth/i.test(device.label),
+    );
+    return (
+      rearCameras.find((device) => /main|primary|standard/i.test(device.label))
+        ?.deviceId || rearCameras[0]?.deviceId
+    );
   }
 
   async capture() {
@@ -192,7 +230,10 @@ export default class extends Controller {
   }
 
   showUploadStatus() {
-    if (this.cameraFileTarget.files.length || this.existingFileTarget.files.length)
+    if (
+      this.cameraFileTarget.files.length ||
+      this.existingFileTarget.files.length
+    )
       this.statusTarget.textContent = this.uploadingValue;
   }
 
