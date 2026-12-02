@@ -2,16 +2,17 @@ class Family::TaxEvidenceReport
   Row = Data.define(:code, :transaction_count, :transaction_aud, :transaction_unconverted_count,
                     :receipt_count, :receipt_aud, :receipt_uncounted_count)
 
-  attr_reader :family, :user, :start_year, :entity
+  attr_reader :family, :user, :start_year, :entity, :tag
 
-  def initialize(family:, user:, start_year:, entity: nil)
-    raise ArgumentError, "User and financial entity must belong to the family" if
-      user.family_id != family.id || (entity && entity.family_id != family.id)
+  def initialize(family:, user:, start_year:, entity: nil, tag: nil)
+    raise ArgumentError, "User, financial entity and tag must belong to the family" if
+      user.family_id != family.id || (entity && entity.family_id != family.id) || (tag && tag.family_id != family.id)
 
     @family = family
     @user = user
     @start_year = start_year
     @entity = entity
+    @tag = tag
   end
 
   def start_date = Date.new(start_year, 7, 1)
@@ -23,7 +24,13 @@ class Family::TaxEvidenceReport
         .where(accounts: { id: user.finance_accounts.select(:id) })
         .where(entries: { date: start_date..end_date })
         .where("transactions.tax_category_code IS NOT NULL OR (entries.excluded = FALSE AND transactions.transfer_id IS NULL)")
-      entity ? scope.where("COALESCE(transactions.financial_entity_id, accounts.financial_entity_id) = ?", entity.id) : scope
+      scope = scope.where("COALESCE(transactions.financial_entity_id, accounts.financial_entity_id) = ?", entity.id) if entity
+      if tag
+        tagged_transactions = Tagging.where(tag_id: tag.id, taggable_type: "Transaction").select(:taggable_id)
+        tagged_receipts = family.receipts.visible_to(user).tagged_with(tag.id).where.not(transaction_id: nil).select(:transaction_id)
+        scope = scope.where(id: tagged_transactions).or(scope.where(id: tagged_receipts))
+      end
+      scope
     end
   end
 
@@ -31,7 +38,9 @@ class Family::TaxEvidenceReport
     @unmatched_receipts ||= begin
       scope = family.receipts.visible_to(user).unmatched
         .for_financial_year(start_year, time_zone: family.resolved_time_zone)
-      entity ? scope.for_activity_financial_entity(entity.id) : scope
+      scope = scope.for_activity_financial_entity(entity.id) if entity
+      scope = scope.tagged_with(tag.id) if tag
+      scope
     end
   end
 

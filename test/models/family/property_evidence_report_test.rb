@@ -66,10 +66,26 @@ class Family::PropertyEvidenceReportTest < ActiveSupport::TestCase
     assert_empty build_report(user: member).records
   end
 
+  test "filters property evidence by receipt or matched expense tag" do
+    tag = @family.tags.create!(name: "Tax: Review")
+    tagged_receipt = create_receipt(name: "Tagged receipt", amount: 10)
+    tagged_receipt.tags << tag
+    transaction = transactions(:one)
+    transaction.entry.update!(amount: 20, currency: "AUD", date: Date.new(2026, 8, 11))
+    transaction.tags << tag
+    create_receipt(name: "Tagged expense", amount: 20, transaction:)
+    create_receipt(name: "Other receipt", amount: 30)
+
+    report = build_report(tag:)
+
+    assert_equal [ "Tagged expense", "Tagged receipt" ], report.visible_records.map { |record| record.receipt.name }.sort
+    assert_equal 2, report.owner_rows.select { |row| row.owner == @alex }.sum(&:receipt_count)
+  end
+
   private
 
-    def build_report(user: @user, entity: nil)
-      Family::PropertyEvidenceReport.new(family: @family, user:, start_year: 2026, entity:)
+    def build_report(user: @user, entity: nil, tag: nil)
+      Family::PropertyEvidenceReport.new(family: @family, user:, start_year: 2026, entity:, tag:)
     end
 
     def create_receipt(name:, amount:, date: Date.new(2026, 8, 11), suggested_date: nil,
