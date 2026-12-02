@@ -81,7 +81,7 @@ class Receipt < ApplicationRecord
   end
 
   def activity_deductible_use_percentage
-    matched_transaction ? matched_transaction.deductible_use_percentage : deductible_use_percentage
+    matched_transaction&.deductible_use_percentage || deductible_use_percentage
   end
 
   def activity_financial_entity_override_id
