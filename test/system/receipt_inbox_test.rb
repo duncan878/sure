@@ -158,7 +158,7 @@ class ReceiptInboxTest < ApplicationSystemTestCase
       assert_text "Property ownership reference"
       assert_text "Alex: 60% · AUD $6.01"
       assert_text "Sam: 40% · AUD $4.00"
-      assert_text "Gross ownership reference only"
+      assert_text "Gross and recorded-use amounts are arithmetic references, not tax claims."
     end
     assert_nil receipt.reload.financial_entity_id
     assert_nil receipt.deductible_use_percentage
