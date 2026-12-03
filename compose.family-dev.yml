@@ -21,6 +21,7 @@ x-rails-env: &rails-env
 services:
   web:
     image: sure-family-dev:local
+    restart: unless-stopped
     ports:
       - "127.0.0.1:3006:3000"
     environment: *rails-env
@@ -33,6 +34,7 @@ services:
         condition: service_healthy
   worker:
     image: sure-family-dev:local
+    restart: unless-stopped
     command: bundle exec sidekiq
     environment: *rails-env
     volumes:
