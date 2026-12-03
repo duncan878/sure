@@ -58,7 +58,7 @@ class ReceiptsControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
     assert_select "#unmatched-receipts article", text: /Alex: 60% · AUD \$6\.01/
     assert_select "#unmatched-receipts article", text: /Sam: 40% · AUD \$4\.00/
-    assert_select "#unmatched-receipts article", text: /Gross ownership reference only/
+    assert_select "#unmatched-receipts article", text: /Gross shares of the confirmed AUD receipt total/
 
     receipt.update!(purchased_on: nil, suggested_purchased_on: Date.new(2026, 7, 2))
     get receipts_path
