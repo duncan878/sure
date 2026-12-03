@@ -14,10 +14,11 @@ class Family::PropertyEvidenceReportTest < ActiveSupport::TestCase
   end
 
   test "shows separate matched and unmatched gross shares for each legal owner" do
-    create_receipt(name: "Unmatched supplies", amount: BigDecimal("10.01"))
+    unmatched = create_receipt(name: "Unmatched supplies", amount: BigDecimal("10.01"))
+    unmatched.update!(deductible_use_percentage: BigDecimal("50"))
     transaction = transactions(:one)
     transaction.entry.update!(amount: 20, currency: "AUD", date: Date.new(2026, 8, 11))
-    transaction.update!(tax_category_code: "rental_repairs")
+    transaction.update!(tax_category_code: "rental_repairs", deductible_use_percentage: BigDecimal("75"))
     create_receipt(name: "Matched supplies", amount: 20, transaction:)
 
     report = build_report
@@ -28,12 +29,27 @@ class Family::PropertyEvidenceReportTest < ActiveSupport::TestCase
     assert_equal BigDecimal("12.00"), alex.matched_aud
     assert_equal BigDecimal("4.00"), sam.unmatched_aud
     assert_equal BigDecimal("8.00"), sam.matched_aud
+    assert_equal BigDecimal("12.01"), alex.recorded_use_aud
+    assert_equal BigDecimal("8.00"), sam.recorded_use_aud
+    assert_equal 0, alex.unrecorded_use_count
     assert_equal 2, alex.receipt_count
     assert_equal 0, report.review_count
 
     alex_only = build_report(entity: @alex)
     assert_equal [ @alex ], alex_only.owner_rows.map(&:owner)
     assert_equal 2, alex_only.visible_records.size
+  end
+
+  test "keeps an unrecorded use percentage distinct from zero percent" do
+    create_receipt(name: "Use pending", amount: 10)
+    zero_use = create_receipt(name: "Private use", amount: 10)
+    zero_use.update!(deductible_use_percentage: 0)
+
+    alex = build_report.owner_rows.find { |row| row.owner == @alex }
+
+    assert_equal BigDecimal("0"), alex.recorded_use_aud
+    assert_equal 1, alex.unrecorded_use_count
+    assert_equal 2, alex.receipt_count
   end
 
   test "withholds ownership totals for a matched amount mismatch and an unconfirmed date" do

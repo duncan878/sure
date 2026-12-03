@@ -22,6 +22,23 @@ class Receipt::PropertyOwnershipSplitTest < ActiveSupport::TestCase
     assert_equal [ [ "Alex", BigDecimal("6.01") ], [ "Sam", BigDecimal("4.00") ] ],
       split.shares.map { |share| [ share.entity.name, share.gross_amount_aud ] }
     assert_equal @receipt.recorded_amount, split.shares.sum(&:gross_amount_aud)
+    assert split.shares.all? { |share| share.recorded_use_amount_aud.nil? }
+  end
+
+  test "allocates the recorded use percentage across legal owners to the cent" do
+    create_period(@alex, 6000)
+    create_period(@sam, 4000)
+    @receipt.deductible_use_percentage = BigDecimal("50")
+
+    split = split_for(@receipt)
+
+    assert_equal [ BigDecimal("3.01"), BigDecimal("2.00") ],
+      split.shares.map(&:recorded_use_amount_aud)
+    assert_equal BigDecimal("5.01"), split.shares.sum(&:recorded_use_amount_aud)
+
+    @receipt.deductible_use_percentage = BigDecimal("0")
+    assert_equal [ BigDecimal("0"), BigDecimal("0") ],
+      split_for(@receipt).shares.map(&:recorded_use_amount_aud)
   end
 
   test "does not allocate using an OCR date or a date without ownership records" do
@@ -44,6 +61,7 @@ class Receipt::PropertyOwnershipSplitTest < ActiveSupport::TestCase
     assert_equal :incomplete_shares, incomplete.status
     assert_equal BigDecimal("60"), incomplete.total_share_percent
     assert_nil incomplete.shares.first.gross_amount_aud
+    assert_nil incomplete.shares.first.recorded_use_amount_aud
 
     create_period(@sam, 4000)
     @receipt.recorded_amount = nil

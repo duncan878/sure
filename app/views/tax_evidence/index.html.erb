@@ -81,6 +81,16 @@
         <% table.with_column(t("sure_family.tax_evidence.matched_receipts"), numeric: true, class: "privacy-sensitive") do |row| %>
           <%= format_money(Money.new(row.matched_aud, "AUD")) %>
         <% end %>
+        <% table.with_column(t("sure_family.tax_evidence.recorded_use_allocation"), numeric: true, class: "privacy-sensitive") do |row| %>
+          <% if row.receipt_count > row.unrecorded_use_count %>
+            <%= format_money(Money.new(row.recorded_use_aud, "AUD")) %>
+          <% else %>
+            <%= t("sure_family.tax_evidence.use_not_recorded") %>
+          <% end %>
+          <% if row.unrecorded_use_count.positive? %>
+            <span class="block text-secondary"><%= t("sure_family.tax_evidence.use_unrecorded_count", count: row.unrecorded_use_count) %></span>
+          <% end %>
+        <% end %>
         <% table.with_column(t("sure_family.tax_evidence.receipt_count"), numeric: true) { |row| row.receipt_count } %>
       <% end %>
     <% elsif @property_records.empty? %>
@@ -101,10 +111,16 @@
           <% if shares.any? %>
             <ul class="space-y-1">
               <% shares.each do |share| %>
-                <li><%= t("sure_family.tax_evidence.#{share.gross_amount_aud ? 'owner_share_amount' : 'owner_share_percentage'}",
-                  owner: share.entity.name,
-                  percentage: number_with_precision(share.share_percent, precision: 2, strip_insignificant_zeros: true),
-                  amount: share.gross_amount_aud && format_money(Money.new(share.gross_amount_aud, "AUD"))) %></li>
+                <li>
+                  <%= t("sure_family.tax_evidence.#{share.gross_amount_aud ? 'owner_share_amount' : 'owner_share_percentage'}",
+                    owner: share.entity.name,
+                    percentage: number_with_precision(share.share_percent, precision: 2, strip_insignificant_zeros: true),
+                    amount: share.gross_amount_aud && format_money(Money.new(share.gross_amount_aud, "AUD"))) %>
+                  <% if share.recorded_use_amount_aud %>
+                    <span class="block text-sm text-secondary"><%= t("sure_family.tax_evidence.owner_recorded_use_amount",
+                      amount: format_money(Money.new(share.recorded_use_amount_aud, "AUD"))) %></span>
+                  <% end %>
+                </li>
               <% end %>
             </ul>
           <% end %>
