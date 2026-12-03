@@ -102,6 +102,18 @@ class Receipt::AutoMatcherTest < ActiveSupport::TestCase
     assert_equal household, entry.transaction.reload.financial_entity
   end
 
+  test "leaves conflicting deductible-use percentages for manual review" do
+    entry = create_transaction(account: @account, name: "Bunnings Warehouse", date: @date,
+      amount: 27.45, currency: "USD")
+    entry.transaction.update!(deductible_use_percentage: 50)
+    receipt = create_receipt
+    receipt.update!(deductible_use_percentage: 75)
+
+    assert_not Receipt::AutoMatcher.call(receipt, entries: annotatable_entries, user: @user)
+    assert_nil receipt.reload.transaction_id
+    assert_equal BigDecimal("50"), entry.transaction.reload.deductible_use_percentage
+  end
+
   test "leaves a manually classified transaction and conflicting receipt in the inbox" do
     entry = create_transaction(account: @account, name: "Bunnings Warehouse", date: @date,
       amount: 27.45, currency: "USD")

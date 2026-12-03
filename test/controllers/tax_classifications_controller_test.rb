@@ -9,9 +9,10 @@ class TaxClassificationsControllerTest < ActionDispatch::IntegrationTest
     transaction = transactions(:one)
     original_category = transaction.category
 
-    patch transaction_tax_category_path(transaction), params: { tax_category_code: "business_repairs" }
+    patch transaction_tax_category_path(transaction), params: { tax_category_code: "business_repairs", deductible_use_percentage: "75.5" }
     assert_response :see_other
     assert_equal "business_repairs", transaction.reload.tax_category_code
+    assert_equal BigDecimal("75.5"), transaction.deductible_use_percentage
     assert_equal original_category, transaction.category
 
     patch transaction_tax_category_path(transaction), params: { tax_category_code: "rental_repairs" }
@@ -19,6 +20,10 @@ class TaxClassificationsControllerTest < ActionDispatch::IntegrationTest
 
     patch transaction_tax_category_path(transaction), params: { tax_category_code: "" }
     assert_nil transaction.reload.tax_category_code
+    assert_equal BigDecimal("75.5"), transaction.deductible_use_percentage
+
+    patch transaction_tax_category_path(transaction), params: { tax_category_code: "", deductible_use_percentage: "" }
+    assert_nil transaction.reload.deductible_use_percentage
   end
 
   test "rejects unknown codes and transactions outside the user's family" do
@@ -27,6 +32,10 @@ class TaxClassificationsControllerTest < ActionDispatch::IntegrationTest
     patch transaction_tax_category_path(transaction), params: { tax_category_code: "not_a_tax_category" }
     assert_response :unprocessable_entity
     assert_nil transaction.reload.tax_category_code
+
+    patch transaction_tax_category_path(transaction), params: { tax_category_code: "business_repairs", deductible_use_percentage: "101" }
+    assert_response :unprocessable_entity
+    assert_nil transaction.reload.deductible_use_percentage
 
     sign_in users(:empty)
     patch transaction_tax_category_path(transaction), params: { tax_category_code: "business_repairs" }

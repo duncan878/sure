@@ -4,6 +4,7 @@ class Receipt < ApplicationRecord
   class EntityConflict < StandardError; end
   class CategoryConflict < StandardError; end
   class TaxCategoryConflict < StandardError; end
+  class DeductibleUseConflict < StandardError; end
 
   MAX_FILE_SIZE = 10.megabytes
   ALLOWED_CONTENT_TYPES = Transaction::ALLOWED_CONTENT_TYPES
@@ -79,6 +80,10 @@ class Receipt < ApplicationRecord
     matched_transaction ? matched_transaction.tax_category_code : tax_category_code
   end
 
+  def activity_deductible_use_percentage
+    matched_transaction&.deductible_use_percentage || deductible_use_percentage
+  end
+
   def activity_financial_entity_override_id
     matched_transaction ? matched_transaction.financial_entity_id : financial_entity_id
   end
@@ -132,6 +137,7 @@ class Receipt < ApplicationRecord
 
       entry.entryable.financial_entity = financial_entity
       entry.entryable.tax_category_code = tax_category_code
+      entry.entryable.deductible_use_percentage = deductible_use_percentage
       receipt_tag_ids = family.tags.where(id: tag_ids).pluck(:id)
       entry.entryable.tag_ids = (entry.entryable.tag_ids + receipt_tag_ids).uniq
       entry.entryable.extra = (entry.entryable.extra || {}).merge("created_from_receipt_id" => id)
@@ -147,14 +153,16 @@ class Receipt < ApplicationRecord
   def update_details_and_activity(attributes, user:, tags: nil)
     attributes[:tax_category_code] = attributes[:tax_category_code].presence if attributes.key?(:tax_category_code)
     with_lock do
-      transaction = matched_transaction if attributes.key?(:financial_entity) || attributes.key?(:category) || attributes.key?(:tax_category_code)
+      transaction = matched_transaction if attributes.keys.intersect?([ :financial_entity, :category, :tax_category_code, :deductible_use_percentage ])
       transaction.lock! if transaction
       activity_entity_changed = transaction && attributes.key?(:financial_entity) &&
         attributes[:financial_entity]&.id != transaction.financial_entity_id
       activity_category_changed = transaction && attributes.key?(:category) && attributes[:category]&.id != transaction.category_id
       activity_tax_category_changed = transaction && attributes.key?(:tax_category_code) &&
         attributes[:tax_category_code] != transaction.tax_category_code
-      if activity_entity_changed || activity_category_changed || activity_tax_category_changed
+      activity_deductible_use_changed = transaction && attributes.key?(:deductible_use_percentage) &&
+        comparable_percentage(attributes[:deductible_use_percentage]) != transaction.deductible_use_percentage
+      if activity_entity_changed || activity_category_changed || activity_tax_category_changed || activity_deductible_use_changed
         account = transaction.entry&.account
         unless user.family_id == family_id && account && AccountPolicy.new(user, account).permits?(:annotate)
           raise ActivityAllocationNotAuthorized
@@ -173,6 +181,7 @@ class Receipt < ApplicationRecord
           transaction.lock_attr!(:category_id)
         end
         transaction.update!(tax_category_code: tax_category_code) if activity_tax_category_changed
+        transaction.update!(deductible_use_percentage: deductible_use_percentage) if activity_deductible_use_changed
       end
       saved
     end
@@ -197,6 +206,10 @@ class Receipt < ApplicationRecord
       if tax_category_code && transaction.tax_category_code && tax_category_code != transaction.tax_category_code
         raise TaxCategoryConflict
       end
+      if deductible_use_percentage && transaction.deductible_use_percentage &&
+          deductible_use_percentage != transaction.deductible_use_percentage
+        raise DeductibleUseConflict
+      end
 
       if financial_entity && !transaction.financial_entity
         transaction.update!(financial_entity: financial_entity)
@@ -207,6 +220,7 @@ class Receipt < ApplicationRecord
         transaction.lock_attr!(:category_id)
       end
       transaction.update!(tax_category_code: tax_category_code) if tax_category_code && !transaction.tax_category_code
+      transaction.update!(deductible_use_percentage: deductible_use_percentage) if deductible_use_percentage && !transaction.deductible_use_percentage
       new_tags = family.tags.where(id: tag_ids).where.not(id: transaction.tag_ids).to_a
       if new_tags.any?
         transaction.tags << new_tags
@@ -218,6 +232,14 @@ class Receipt < ApplicationRecord
   end
 
   private
+
+    def comparable_percentage(value)
+      return nil if value.blank?
+
+      BigDecimal(value.to_s)
+    rescue ArgumentError
+      value
+    end
 
     def normalize_amount_currency
       self.amount_currency = amount_currency.to_s.strip.upcase

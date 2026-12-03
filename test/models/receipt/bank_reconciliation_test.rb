@@ -50,6 +50,7 @@ class Receipt::BankReconciliationTest < ActiveSupport::TestCase
     assert_equal @entity, @bank_entry.transaction.reload.financial_entity
     assert @bank_entry.transaction.locked?(:financial_entity_id)
     assert_equal categories(:food_and_drink), @bank_entry.transaction.category
+    assert_equal BigDecimal("75"), @bank_entry.transaction.deductible_use_percentage
     assert_includes @bank_entry.transaction.tags, tags(:one)
     assert_includes @bank_entry.transaction.tags, tags(:two)
     assert_equal "Bank memo\n\nProject supplies", @bank_entry.reload.notes
@@ -71,6 +72,17 @@ class Receipt::BankReconciliationTest < ActiveSupport::TestCase
     assert_equal "business_repairs", @source_entry.transaction.tax_category_code
     assert_equal "rental_repairs", @bank_entry.transaction.reload.tax_category_code
     assert @receipt.file.attached?
+  end
+
+  test "keeps a different bank deductible-use percentage for manual review" do
+    @bank_entry.transaction.update!(deductible_use_percentage: 50)
+
+    reconciliation = Receipt::BankReconciliation.new(receipt: @receipt, user: @user)
+    assert_raises(Receipt::BankReconciliation::ConflictingAllocation) { reconciliation.reconcile!(@bank_entry) }
+
+    assert_equal @source_entry.transaction, @receipt.reload.matched_transaction
+    assert_equal BigDecimal("75"), @source_entry.transaction.deductible_use_percentage
+    assert_equal BigDecimal("50"), @bank_entry.transaction.reload.deductible_use_percentage
   end
 
   test "rejects mismatched amounts and conflicting allocations without changing evidence" do

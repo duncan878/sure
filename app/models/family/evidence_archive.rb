@@ -108,7 +108,7 @@ class Family::EvidenceArchive
     end
 
     manifest = {
-      version: 10,
+      version: 11,
       source_family_id: @family.id,
       financial_entities: @family.financial_entities.order(:id).map { |entity| entity.as_json(only: %w[id name kind]) },
       tags: @family.tags.order(:id).map { |tag| tag.as_json(only: %w[id name color]) },
@@ -127,6 +127,10 @@ class Family::EvidenceArchive
       transaction_tax_categories: @family.transactions.where.not(tax_category_code: nil).order(:id).pluck(:id, :tax_category_code).map do |transaction_id, code|
         { transaction_id: transaction_id, tax_category_code: code }
       end,
+      transaction_deductible_uses: @family.transactions.where.not(deductible_use_percentage: nil).order(:id)
+        .pluck(:id, :deductible_use_percentage).map do |transaction_id, percentage|
+          { transaction_id: transaction_id, deductible_use_percentage: percentage.to_s("F") }
+        end,
       receipts: receipts,
       transaction_attachments: transaction_attachments,
       account_statements: statements,
@@ -166,6 +170,8 @@ class Family::EvidenceArchive
       unresolved_transaction_ids: [],
       transaction_tax_categories_applied: 0,
       transaction_tax_categories_unresolved: 0,
+      transaction_deductible_uses_applied: 0,
+      transaction_deductible_uses_unresolved: 0,
       receipt_matches_unresolved: 0,
       receipts_with_unresolved_matches: [],
       receipt_uploaders_reassigned: 0
@@ -190,6 +196,7 @@ class Family::EvidenceArchive
       import_property_ownership_periods(manifest.fetch("property_ownership_periods", []), entity_map, summary)
       import_assignments(manifest.fetch("transaction_assignments"), :transactions, :transaction_id, entity_map, summary)
       import_transaction_tax_categories(manifest.fetch("transaction_tax_categories", []), summary)
+      import_transaction_deductible_uses(manifest.fetch("transaction_deductible_uses", []), summary)
       import_receipts(zipfile, manifest.fetch("receipts"), entity_map, tag_map, manifest.fetch("version"), user, summary)
       import_transaction_attachments(zipfile, manifest.fetch("transaction_attachments", []), summary)
       statement_map = import_statements(zipfile, manifest.fetch("account_statements", []), summary)
@@ -228,7 +235,7 @@ class Family::EvidenceArchive
     end
 
     def validate_manifest!(manifest)
-      raise Error, "Unsupported evidence archive" unless manifest.is_a?(Hash) && (1..10).cover?(manifest["version"])
+      raise Error, "Unsupported evidence archive" unless manifest.is_a?(Hash) && (1..11).cover?(manifest["version"])
       validate_uuid!(manifest["source_family_id"])
 
       %w[financial_entities account_assignments transaction_assignments receipts].each do |key|
@@ -251,6 +258,9 @@ class Family::EvidenceArchive
       end
       if manifest["version"] >= 10 && !manifest["transaction_tax_categories"].is_a?(Array)
         raise Error, "Evidence manifest is missing transaction tax categories"
+      end
+      if manifest["version"] >= 11 && !manifest["transaction_deductible_uses"].is_a?(Array)
+        raise Error, "Evidence manifest is missing transaction deductible uses"
       end
 
       entity_ids = manifest.fetch("financial_entities").map do |entity|
@@ -287,6 +297,15 @@ class Family::EvidenceArchive
         validate_uuid!(assignment["transaction_id"])
         raise Error, "Invalid transaction tax category" unless TaxCategory::CODES.include?(assignment["tax_category_code"])
       end
+      deductible_transaction_ids = manifest.fetch("transaction_deductible_uses", []).map do |assignment|
+        validate_uuid!(assignment["transaction_id"])
+        value = assignment["deductible_use_percentage"]
+        unless value.is_a?(String) && value.match?(/\A(?:100(?:\.0{1,2})?|\d{1,2}(?:\.\d{1,2})?)\z/)
+          raise Error, "Invalid transaction deductible use"
+        end
+        assignment["transaction_id"]
+      end
+      raise Error, "Duplicate transaction deductible use" unless deductible_transaction_ids.uniq.size == deductible_transaction_ids.size
 
       ownership_period_ids = manifest.fetch("property_ownership_periods", []).map do |period|
         validate_uuid!(period["id"])
@@ -571,6 +590,25 @@ class Family::EvidenceArchive
       end
     end
 
+    def import_transaction_deductible_uses(assignments, summary)
+      assignments.each do |data|
+        transaction = target_record(:transactions, "Transaction", data.fetch("transaction_id"))
+        unless transaction
+          summary[:transaction_deductible_uses_unresolved] += 1
+          next
+        end
+
+        percentage = BigDecimal(data.fetch("deductible_use_percentage"))
+        if transaction.deductible_use_percentage && transaction.deductible_use_percentage != percentage
+          raise Error, "Transaction deductible use conflicts with target"
+        end
+        if transaction.deductible_use_percentage.nil?
+          transaction.update!(deductible_use_percentage: percentage)
+          summary[:transaction_deductible_uses_applied] += 1
+        end
+      end
+    end
+
     def import_owner_assignments(assignments, entity_map, summary)
       assignments.each do |data|
         account = target_record(:accounts, "Account", data.fetch("account_id"))
@@ -680,6 +718,18 @@ class Family::EvidenceArchive
         receipt.tags = data.fetch("tag_ids", []).map { |id| tag_map.fetch(id) }
         receipt.save!
         summary[:receipts_created] += 1
+      end
+
+      return if version >= 11
+
+      receipts.group_by { |data| data["transaction_id"] }.each do |source_transaction_id, rows|
+        next if source_transaction_id.blank?
+
+        percentages = rows.filter_map { |data| BigDecimal(data["deductible_use_percentage"]) if data["deductible_use_percentage"].present? }.uniq
+        next unless percentages.one?
+
+        transaction = target_record(:transactions, "Transaction", source_transaction_id)
+        transaction.update!(deductible_use_percentage: percentages.first) if transaction && transaction.deductible_use_percentage.nil?
       end
     end
 

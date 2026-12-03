@@ -63,6 +63,7 @@ class Receipt::BankReconciliation
       copied[:financial_entity] = source_transaction.financial_entity if source_transaction.financial_entity && !target_transaction.financial_entity
       copied[:category] = source_transaction.category if source_transaction.category && !target_transaction.category
       copied[:tax_category_code] = source_transaction.tax_category_code if source_transaction.tax_category_code && !target_transaction.tax_category_code
+      copied[:deductible_use_percentage] = source_transaction.deductible_use_percentage if source_transaction.deductible_use_percentage && !target_transaction.deductible_use_percentage
       copied[:merchant] = source_transaction.merchant if source_transaction.merchant && !target_transaction.merchant
       target_transaction.update!(copied) if copied.any?
       target_transaction.lock_attr!(:financial_entity_id) if copied.key?(:financial_entity)
@@ -107,7 +108,7 @@ class Receipt::BankReconciliation
     end
 
     def allocations_compatible?(source, target)
-      %i[financial_entity_id category_id merchant_id tax_category_code].all? do |attribute|
+      %i[financial_entity_id category_id merchant_id tax_category_code deductible_use_percentage].all? do |attribute|
         source_value = source.public_send(attribute)
         target_value = target.public_send(attribute)
         source_value.nil? || target_value.nil? || source_value == target_value

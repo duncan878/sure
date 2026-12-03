@@ -43,7 +43,7 @@ class AccountStatementImportConcurrencyTest < ActiveSupport::TestCase
     inserted = Queue.new
     release = Queue.new
     import_id = Queue.new
-    creator = in_thread do
+    creator = in_thread(Import) do
       Import.transaction do
         import_id << TransactionImport.create!(family: @family, account: @account, account_statement: @statement).id
         inserted << true
@@ -53,8 +53,9 @@ class AccountStatementImportConcurrencyTest < ActiveSupport::TestCase
     Timeout.timeout(10) { inserted.pop }
 
     deleter_pid = Queue.new
-    deleter = in_thread do |connection|
-      deleter_pid << connection.select_value("SELECT pg_backend_pid()")
+    deleter = in_thread(AccountStatement) do
+      # Poll the connection this model uses for the DELETE, not the adapter yielded by the pool.
+      deleter_pid << AccountStatement.connection.select_value("SELECT pg_backend_pid()")
       AccountStatement.find(@statement.id).destroy
     end
 
@@ -70,7 +71,7 @@ class AccountStatementImportConcurrencyTest < ActiveSupport::TestCase
   test "an import created while its statement is being deleted is refused" do
     deleted = Queue.new
     release = Queue.new
-    deleter = in_thread do
+    deleter = in_thread(AccountStatement) do
       AccountStatement.transaction do
         AccountStatement.find(@statement.id).destroy!
         deleted << true
@@ -80,8 +81,8 @@ class AccountStatementImportConcurrencyTest < ActiveSupport::TestCase
     Timeout.timeout(10) { deleted.pop }
 
     creator_pid = Queue.new
-    creator = in_thread do |connection|
-      creator_pid << connection.select_value("SELECT pg_backend_pid()")
+    creator = in_thread(TransactionImport) do
+      creator_pid << TransactionImport.connection.select_value("SELECT pg_backend_pid()")
       TransactionImport.create!(family: @family, account: @account, account_statement: @statement)
     end
 
@@ -97,9 +98,9 @@ class AccountStatementImportConcurrencyTest < ActiveSupport::TestCase
   private
     # Thread#value re-raises what the block raised, so each test asserts on
     # the outcome of its own connection.
-    def in_thread(&block)
+    def in_thread(model, &block)
       thread = Thread.new do
-        ActiveRecord::Base.connection_pool.with_connection(&block)
+        model.connection_pool.with_connection(&block)
       end
       thread.report_on_exception = false
       @threads << thread
@@ -110,13 +111,14 @@ class AccountStatementImportConcurrencyTest < ActiveSupport::TestCase
     # Postgres reports the wait as soon as it starts.
     def assert_waits_on_lock(thread, pid)
       deadline = Process.clock_gettime(Process::CLOCK_MONOTONIC) + 10
+      activity = nil
       loop do
         flunk "finished without waiting for the other transaction" if thread.join(0.01)
-        wait_event_type = ActiveRecord::Base.connection.select_value(
-          "SELECT wait_event_type FROM pg_stat_activity WHERE pid = #{Integer(pid)}"
+        activity = ActiveRecord::Base.connection.select_one(
+          "SELECT state, wait_event_type, wait_event FROM pg_stat_activity WHERE pid = #{Integer(pid)}"
         )
-        break if wait_event_type == "Lock"
-        flunk "never waited on the other transaction's lock" if Process.clock_gettime(Process::CLOCK_MONOTONIC) > deadline
+        break if activity&.fetch("wait_event_type") == "Lock"
+        flunk "never waited on the other transaction's lock: #{activity.inspect}" if Process.clock_gettime(Process::CLOCK_MONOTONIC) > deadline
       end
     end
 end

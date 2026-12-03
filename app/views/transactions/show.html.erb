@@ -218,7 +218,12 @@
           grouped_options_for_select(TaxCategory.option_groups, @entry.transaction.tax_category_code),
           include_blank: t("sure_family.tax.unclassified"), disabled: !can_annotate_entry?,
           class: "w-full rounded-lg border border-secondary bg-container text-primary p-2" %>
+        <%= label_tag :deductible_use_percentage, t("sure_family.receipts.deductible_use_percentage"), class: "block text-sm text-secondary" %>
+        <%= number_field_tag :deductible_use_percentage, @entry.transaction.deductible_use_percentage,
+          min: "0", max: "100", step: "0.01", inputmode: "decimal", autocomplete: "off", disabled: !can_annotate_entry?,
+          class: "w-full rounded-lg border border-secondary bg-container text-primary p-2" %>
         <p class="text-sm text-secondary"><%= t("sure_family.tax.help") %></p>
+        <p class="text-sm text-secondary"><%= t("sure_family.receipts.tax_evidence_note") %></p>
         <% if can_annotate_entry? %>
           <%= render DS::Button.new(text: t("sure_family.entities.save_assignment"), type: :submit) %>
         <% end %>
