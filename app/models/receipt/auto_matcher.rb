@@ -22,7 +22,7 @@ class Receipt::AutoMatcher
     return false if transaction.pending? || transaction.transfer? || transaction.extra&.key?("created_from_receipt_id")
 
     receipt.match_to_transaction!(transaction, user:, only_if_unclaimed: true)
-  rescue Receipt::ActivityAllocationNotAuthorized, Receipt::EntityConflict, Receipt::CategoryConflict
+  rescue Receipt::ActivityAllocationNotAuthorized, Receipt::EntityConflict, Receipt::CategoryConflict, Receipt::TaxCategoryConflict
     false
   end
 

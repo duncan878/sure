@@ -9,6 +9,7 @@ class ReceiptsController < ApplicationController
     @entity_filter_id = params[:entity_id].to_s.presence
     @tag_filter_id = params[:tag_id].to_s.presence
     @property_filter_id = params[:property_account_id].to_s.presence
+    @receipt_filter_id = params[:receipt_id].to_s.presence
     @duplicate_of_id = params[:duplicate_of].to_s.presence
     @duplicate_of = owned_receipts.with_attached_file.find_by(id: @duplicate_of_id) if @duplicate_of_id
     @financial_year = selected_financial_year if params[:financial_year].present?
@@ -52,6 +53,7 @@ class ReceiptsController < ApplicationController
     end
     @categories = Current.family.categories.alphabetically_by_hierarchy.load
     @tags = Current.family.tags.alphabetically.load
+    @tax_review_tag = @tags.find { |tag| tag.name == "Tax: Review" }
     @transactions = @transaction_query.present? ? matching_transactions.load : []
     @suggested_transactions = @unmatched_receipts.index_with do |receipt|
       Receipt::MatchSuggester.call(receipt, Current.annotatable_entries)
@@ -97,7 +99,7 @@ class ReceiptsController < ApplicationController
       attributes[:category] = selected_category if receipt_params.key?(:category_id)
       attributes[:property_account] = selected_property_account if receipt_params.key?(:property_account_id)
       attributes.merge!(receipt_params.slice(:name, :purchased_on, :notes, :recorded_amount, :amount_currency,
-        :gst_shown_amount_aud, :deductible_use_percentage))
+        :gst_shown_amount_aud, :deductible_use_percentage, :tax_category_code).to_h.symbolize_keys)
       tags = selected_tags if receipt_params.key?(:tag_ids)
       if receipt.update_details_and_activity(attributes, user: Current.user, tags:)
         match_details_changed = receipt.saved_changes.keys.intersect?(%w[name purchased_on recorded_amount amount_currency])
@@ -129,6 +131,8 @@ class ReceiptsController < ApplicationController
     redirect_to receipts_return_path, alert: t("sure_family.receipts.entity_match_conflict"), status: :see_other
   rescue Receipt::CategoryConflict
     redirect_to receipts_return_path, alert: t("sure_family.receipts.category_match_conflict"), status: :see_other
+  rescue Receipt::TaxCategoryConflict
+    redirect_to receipts_return_path, alert: t("sure_family.tax.match_conflict"), status: :see_other
   end
 
   def extract
@@ -151,6 +155,7 @@ class ReceiptsController < ApplicationController
 
     def searched_receipts
       scope = owned_receipts
+      scope = scope.where(id: @receipt_filter_id) if @receipt_filter_id
       scope = Receipt::PotentialDuplicates.same_file_as(scope:, receipt: @duplicate_of) if @duplicate_of_id
       if @entity_filter_id
         entity = Current.family.financial_entities.find_by(id: @entity_filter_id)
@@ -189,6 +194,7 @@ class ReceiptsController < ApplicationController
         entity_id: params[:entity_id].to_s.presence,
         tag_id: params[:tag_id].to_s.presence,
         property_account_id: params[:property_account_id].to_s.presence,
+        receipt_id: params[:receipt_id].to_s.presence,
         duplicate_of: params[:duplicate_of].to_s.presence,
         financial_year: params[:financial_year].present? ? selected_financial_year : nil,
         unmatched_page: params[:unmatched_page].to_i.positive? ? params[:unmatched_page].to_i : nil,
@@ -199,7 +205,7 @@ class ReceiptsController < ApplicationController
 
     def receipt_params
       params.require(:receipt).permit(:name, :purchased_on, :notes, :financial_entity_id, :category_id, :property_account_id, :file, :camera_file, :recorded_amount,
-        :amount_currency, :gst_shown_amount_aud, :deductible_use_percentage, tag_ids: [])
+        :amount_currency, :gst_shown_amount_aud, :deductible_use_percentage, :tax_category_code, tag_ids: [])
     end
 
     def selected_tags

@@ -1031,11 +1031,13 @@ class Family::DataImporter
         created = transaction.blank?
 
         transaction ||= Transaction.new
-        transaction.assign_attributes(
+        transaction_attributes = {
           category_id: new_category_id,
           merchant_id: new_merchant_id,
           kind: data["kind"] || "standard"
-        )
+        }
+        transaction_attributes[:tax_category_code] = data["tax_category_code"] if data.key?("tax_category_code")
+        transaction.assign_attributes(transaction_attributes)
         # Source-system metadata, such as the ID that lets a later import from
         # that system recognise the transaction, kept out of external_id so
         # provider sync can still claim the entry.

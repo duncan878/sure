@@ -12,6 +12,7 @@ class Receipt::BankReconciliationTest < ActiveSupport::TestCase
         user: @user, name: "Workshop supplies", purchased_on: Date.new(2026, 7, 8),
         recorded_amount: BigDecimal("42.35"), amount_currency: "USD", notes: "Project supplies",
         gst_shown_amount_aud: BigDecimal("3.85"), deductible_use_percentage: 75,
+        tax_category_code: "business_repairs",
         financial_entity: @entity, tags: [ tags(:two) ],
         file: { io: file, filename: "receipt.png", content_type: "image/png" }
       )
@@ -45,6 +46,7 @@ class Receipt::BankReconciliationTest < ActiveSupport::TestCase
     assert_equal original_bytes, @receipt.file.download
     assert_equal BigDecimal("3.85"), @receipt.gst_shown_amount_aud
     assert_equal BigDecimal("75"), @receipt.deductible_use_percentage
+    assert_equal "business_repairs", @bank_entry.transaction.reload.tax_category_code
     assert_equal @entity, @bank_entry.transaction.reload.financial_entity
     assert @bank_entry.transaction.locked?(:financial_entity_id)
     assert_equal categories(:food_and_drink), @bank_entry.transaction.category
@@ -57,6 +59,18 @@ class Receipt::BankReconciliationTest < ActiveSupport::TestCase
     assert_equal "42.35", @source_entry.transaction.reload.extra.dig("receipt_reconciliation", "original_amount")
     assert @receipt.reconciled_manual_expense?
     assert_not reconciliation.eligible?
+  end
+
+  test "keeps a different bank tax category for manual review" do
+    @bank_entry.transaction.update!(tax_category_code: "rental_repairs")
+
+    reconciliation = Receipt::BankReconciliation.new(receipt: @receipt, user: @user)
+    assert_raises(Receipt::BankReconciliation::ConflictingAllocation) { reconciliation.reconcile!(@bank_entry) }
+
+    assert_equal @source_entry.transaction, @receipt.reload.matched_transaction
+    assert_equal "business_repairs", @source_entry.transaction.tax_category_code
+    assert_equal "rental_repairs", @bank_entry.transaction.reload.tax_category_code
+    assert @receipt.file.attached?
   end
 
   test "rejects mismatched amounts and conflicting allocations without changing evidence" do

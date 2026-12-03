@@ -14,6 +14,7 @@ class ReceiptsControllerTest < ActionDispatch::IntegrationTest
     assert_select "form[action='#{receipts_path}'] input[name='receipt[tag_ids][]']"
     assert_select "select[name='receipt[category_id]']"
     assert_select "select[name='receipt[property_account_id]']"
+    assert_select "select[name='receipt[tax_category_code]']"
     assert_select "h2", text: /Unmatched receipts/
   end
 
@@ -111,6 +112,43 @@ class ReceiptsControllerTest < ActionDispatch::IntegrationTest
     assert receipt.file.attached?
     assert_nil receipt.transaction_id
     assert_equal "pending", receipt.extraction_status
+  end
+
+  test "tax evidence category survives receipt capture and matching" do
+    post receipts_path, params: { receipt: {
+      name: "Workshop supplies", tax_category_code: "business_repairs",
+      file: fixture_file_upload("profile_image.png", "image/png")
+    } }
+    receipt = @user.family.receipts.find_by!(name: "Workshop supplies")
+    transaction = transactions(:one)
+
+    assert_equal "business_repairs", receipt.tax_category_code
+    assert receipt.file.attached?
+
+    patch receipt_path(receipt), params: { transaction_id: transaction.id }
+
+    assert_equal transaction, receipt.reload.matched_transaction
+    assert_equal "business_repairs", transaction.reload.tax_category_code
+    assert receipt.file.attached?
+
+    patch receipt_path(receipt), params: { receipt: { tax_category_code: "business_other" } }
+    assert_equal "business_other", receipt.reload.tax_category_code
+    assert_equal "business_other", transaction.reload.tax_category_code
+  end
+
+  test "a conflicting tax category keeps the receipt in the inbox" do
+    receipt = @user.family.receipts.create!(user: @user, name: "Property supplies",
+      tax_category_code: "rental_repairs", file: fixture_file_upload("profile_image.png", "image/png"))
+    transaction = transactions(:one)
+    transaction.update!(tax_category_code: "business_repairs")
+
+    patch receipt_path(receipt), params: { transaction_id: transaction.id }
+
+    assert_redirected_to receipts_path
+    assert_nil receipt.reload.transaction_id
+    assert_equal "rental_repairs", receipt.tax_category_code
+    assert_equal "business_repairs", transaction.reload.tax_category_code
+    assert receipt.file.attached?
   end
 
   test "flags matching uploaded files for review within the visible receipt scope" do

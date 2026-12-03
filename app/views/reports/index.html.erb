@@ -8,6 +8,9 @@
         <p class="text-sm lg:text-base text-secondary">
           <%= t("reports.index.subtitle") %>
         </p>
+        <% unless Current.user.guest? %>
+          <%= link_to t("sure_family.tax_evidence.title"), tax_evidence_path, class: "text-sm text-primary underline" %>
+        <% end %>
       </div>
 
       <%= render "financial_entities/selector", url: reports_path, selected_entity_id: nil %>

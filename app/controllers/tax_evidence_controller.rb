@@ -1,0 +1,26 @@
+class TaxEvidenceController < ApplicationController
+  include FinancialYearSelectable
+
+  before_action :require_non_guest!
+
+  def index
+    @financial_year = selected_financial_year
+    @entity = Current.family.financial_entities.find(params[:financial_entity_id]) if params[:financial_entity_id].present?
+    @category_code = params[:tax_category_code].presence
+    raise ActionController::BadRequest, "Invalid tax evidence category" if
+      @category_code && @category_code != "unclassified" && !TaxCategory.valid?(@category_code)
+
+    @report = Family::TaxEvidenceReport.new(family: Current.family, user: Current.user,
+      start_year: @financial_year, entity: @entity)
+    @transaction_pagy, @transactions = pagy(@report.filtered_transactions(@category_code),
+      limit: 20, page_param: :transaction_page)
+    @receipt_pagy, @receipts = pagy(@report.filtered_unmatched_receipts(@category_code),
+      limit: 20, page_param: :receipt_page)
+    @property_report = Family::PropertyEvidenceReport.new(family: Current.family, user: Current.user,
+      start_year: @financial_year, entity: @entity, code: @category_code)
+    @property_pagy, @property_records = pagy_array(@property_report.visible_records,
+      limit: 20, page_param: :property_page)
+    @breadcrumbs = [ [ t("breadcrumbs.home"), root_path ], [ t("breadcrumbs.reports"), reports_path ],
+      [ t("sure_family.tax_evidence.title"), nil ] ]
+  end
+end

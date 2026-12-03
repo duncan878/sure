@@ -38,6 +38,7 @@ class Family::EvidenceArchive
         user_id: receipt.user_id,
         financial_entity_id: receipt.financial_entity_id,
         category_name: receipt.category&.name,
+        tax_category_code: receipt.tax_category_code,
         property_account_id: receipt.property_account_id,
         transaction_id: receipt.transaction_id,
         name: receipt.name,
@@ -107,7 +108,7 @@ class Family::EvidenceArchive
     end
 
     manifest = {
-      version: 9,
+      version: 10,
       source_family_id: @family.id,
       financial_entities: @family.financial_entities.order(:id).map { |entity| entity.as_json(only: %w[id name kind]) },
       tags: @family.tags.order(:id).map { |tag| tag.as_json(only: %w[id name color]) },
@@ -122,6 +123,9 @@ class Family::EvidenceArchive
       end,
       transaction_assignments: @family.transactions.where.not(financial_entity_id: nil).order(:id).pluck(:id, :financial_entity_id).map do |transaction_id, entity_id|
         { transaction_id: transaction_id, financial_entity_id: entity_id }
+      end,
+      transaction_tax_categories: @family.transactions.where.not(tax_category_code: nil).order(:id).pluck(:id, :tax_category_code).map do |transaction_id, code|
+        { transaction_id: transaction_id, tax_category_code: code }
       end,
       receipts: receipts,
       transaction_attachments: transaction_attachments,
@@ -160,6 +164,8 @@ class Family::EvidenceArchive
       transaction_assignments_applied: 0,
       transaction_assignments_unresolved: 0,
       unresolved_transaction_ids: [],
+      transaction_tax_categories_applied: 0,
+      transaction_tax_categories_unresolved: 0,
       receipt_matches_unresolved: 0,
       receipts_with_unresolved_matches: [],
       receipt_uploaders_reassigned: 0
@@ -183,6 +189,7 @@ class Family::EvidenceArchive
       import_owner_assignments(manifest.fetch("account_owner_assignments", []), entity_map, summary)
       import_property_ownership_periods(manifest.fetch("property_ownership_periods", []), entity_map, summary)
       import_assignments(manifest.fetch("transaction_assignments"), :transactions, :transaction_id, entity_map, summary)
+      import_transaction_tax_categories(manifest.fetch("transaction_tax_categories", []), summary)
       import_receipts(zipfile, manifest.fetch("receipts"), entity_map, tag_map, manifest.fetch("version"), user, summary)
       import_transaction_attachments(zipfile, manifest.fetch("transaction_attachments", []), summary)
       statement_map = import_statements(zipfile, manifest.fetch("account_statements", []), summary)
@@ -221,7 +228,7 @@ class Family::EvidenceArchive
     end
 
     def validate_manifest!(manifest)
-      raise Error, "Unsupported evidence archive" unless manifest.is_a?(Hash) && (1..9).cover?(manifest["version"])
+      raise Error, "Unsupported evidence archive" unless manifest.is_a?(Hash) && (1..10).cover?(manifest["version"])
       validate_uuid!(manifest["source_family_id"])
 
       %w[financial_entities account_assignments transaction_assignments receipts].each do |key|
@@ -241,6 +248,9 @@ class Family::EvidenceArchive
       end
       if manifest["version"] >= 9 && !manifest["property_ownership_periods"].is_a?(Array)
         raise Error, "Evidence manifest is missing property ownership periods"
+      end
+      if manifest["version"] >= 10 && !manifest["transaction_tax_categories"].is_a?(Array)
+        raise Error, "Evidence manifest is missing transaction tax categories"
       end
 
       entity_ids = manifest.fetch("financial_entities").map do |entity|
@@ -273,6 +283,10 @@ class Family::EvidenceArchive
           raise Error, "Unknown financial entity in assignment" unless entity_ids.include?(assignment["financial_entity_id"])
         end
       end
+      manifest.fetch("transaction_tax_categories", []).each do |assignment|
+        validate_uuid!(assignment["transaction_id"])
+        raise Error, "Invalid transaction tax category" unless TaxCategory::CODES.include?(assignment["tax_category_code"])
+      end
 
       ownership_period_ids = manifest.fetch("property_ownership_periods", []).map do |period|
         validate_uuid!(period["id"])
@@ -304,6 +318,10 @@ class Family::EvidenceArchive
               (receipt["category_name"].is_a?(String) && receipt["category_name"].length.between?(1, 255) &&
                 DatabaseTextValidator.acceptable?(receipt["category_name"]))))
           raise Error, "Invalid receipt category"
+        end
+        if manifest["version"] >= 10 && (!receipt.key?("tax_category_code") ||
+            !TaxCategory.valid?(receipt["tax_category_code"]))
+          raise Error, "Invalid receipt tax category"
         end
         if manifest["version"] >= 8
           raise Error, "Missing receipt property" unless receipt.key?("property_account_id")
@@ -534,6 +552,25 @@ class Family::EvidenceArchive
       end
     end
 
+    def import_transaction_tax_categories(assignments, summary)
+      assignments.each do |data|
+        transaction = target_record(:transactions, "Transaction", data.fetch("transaction_id"))
+        unless transaction
+          summary[:transaction_tax_categories_unresolved] += 1
+          next
+        end
+
+        code = data.fetch("tax_category_code")
+        if transaction.tax_category_code.present? && transaction.tax_category_code != code
+          raise Error, "Transaction tax category conflicts with target"
+        end
+        if transaction.tax_category_code.nil?
+          transaction.update!(tax_category_code: code)
+          summary[:transaction_tax_categories_applied] += 1
+        end
+      end
+    end
+
     def import_owner_assignments(assignments, entity_map, summary)
       assignments.each do |data|
         account = target_record(:accounts, "Account", data.fetch("account_id"))
@@ -587,6 +624,9 @@ class Family::EvidenceArchive
               raise Error, "Receipt tax evidence or tags conflict with target"
             end
           end
+          if version >= 10 && existing.tax_category_code != data["tax_category_code"]
+            raise Error, "Receipt tax category conflicts with target"
+          end
           if version >= 7 && category
             raise Error, "Receipt category conflicts with target" if existing.category_id && existing.category_id != category.id
             existing.update!(category: category) if existing.category_id.nil?
@@ -619,6 +659,7 @@ class Family::EvidenceArchive
           user: original_user || fallback_user,
           financial_entity: entity_map[data["financial_entity_id"]],
           category: category,
+          tax_category_code: data["tax_category_code"],
           property_account: property,
           matched_transaction: transaction,
           name: data.fetch("name"),
