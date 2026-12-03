@@ -6,7 +6,7 @@
 <% end %>
 
 <div class="space-y-6">
-  <%= form_with url: tax_evidence_path, method: :get, class: "bg-container rounded-xl shadow-border-xs p-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-5 items-end" do %>
+  <%= form_with url: tax_evidence_path, method: :get, class: "bg-container rounded-xl shadow-border-xs p-4 grid gap-3 lg:grid-cols-2 2xl:grid-cols-3 items-end" do %>
     <div>
       <%= label_tag :financial_year, t("sure_family.receipts.filter_financial_year"), class: "block text-sm text-secondary" %>
       <%= select_tag :financial_year,
