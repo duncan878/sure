@@ -5,12 +5,19 @@ receipt, transaction attachment, account statement and locally retained family
 document files under `evidence/`. The manifest carries financial entities,
 account ownership, account activity defaults, transaction assignments, receipt
 categories, notes, dates and source links.
-The ZIP also includes `receipts.csv` and `entity_transactions.csv` for review.
-The latter shows payment account ownership, activity entity, July–June financial
-year and paths to original evidence. Sure's `transactions.csv` remains in its
-importable format. For receipts without a confirmed purchase date, the exported
-financial year follows the suggested date or the upload date in the family's
+The ZIP also includes `receipts.csv`, `entity_transactions.csv` and
+`property_allocations.csv` for review.
+`entity_transactions.csv` shows payment account ownership, activity entity,
+July–June financial year and paths to original evidence. Sure's
+`transactions.csv` remains in its importable format. For receipts without a
+confirmed purchase date, the exported financial year follows the suggested
+date or the upload date in the family's
 time zone; the suggested date still needs review.
+`property_allocations.csv` lists each linked property's dated legal ownership
+share, gross receipt amount and amount at the recorded use percentage. Blank
+owner amounts and the split status show where dates, ownership shares or AUD
+totals still need review. These are evidence calculations, not tax claims. Each row
+links to the original receipt in the same ZIP.
 Keep the ZIP private because it contains financial data and documents.
 
 To move records between isolated installations:
