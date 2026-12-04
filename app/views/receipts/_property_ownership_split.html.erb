@@ -12,10 +12,16 @@
   <% if split.shares.any? %>
     <ul class="list-disc list-inside space-y-1">
       <% split.shares.each do |share| %>
-        <li><%= t("sure_family.receipts.ownership_split.#{split.ready? ? 'share_amount' : 'share_percentage'}",
-          owner: share.entity.name,
-          percentage: number_with_precision(share.share_percent, precision: 2, strip_insignificant_zeros: true),
-          amount: share.gross_amount_aud && number_to_currency(share.gross_amount_aud, unit: "$", precision: 2)) %></li>
+        <li>
+          <%= t("sure_family.receipts.ownership_split.#{split.ready? ? 'share_amount' : 'share_percentage'}",
+            owner: share.entity.name,
+            percentage: number_with_precision(share.share_percent, precision: 2, strip_insignificant_zeros: true),
+            amount: share.gross_amount_aud && number_to_currency(share.gross_amount_aud, unit: "$", precision: 2)) %>
+          <% if share.recorded_use_amount_aud %>
+            <span class="block text-sm text-secondary"><%= t("sure_family.receipts.ownership_split.recorded_use_amount",
+              amount: number_to_currency(share.recorded_use_amount_aud, unit: "$", precision: 2)) %></span>
+          <% end %>
+        </li>
       <% end %>
     </ul>
   <% end %>

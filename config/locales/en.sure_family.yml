@@ -130,6 +130,7 @@ en:
         gross_amounts: Gross shares of the confirmed AUD receipt total
         share_amount: "%{owner}: %{percentage}% · AUD %{amount}"
         share_percentage: "%{owner}: %{percentage}%"
+        recorded_use_amount: "At recorded use: AUD %{amount}"
         missing_date: Confirm the purchase date to use the ownership shares that applied then.
         missing_shares: Record the property's legal ownership shares for this date.
         incomplete_shares: "Recorded shares total %{percentage}%. Complete 100% before amounts can be shown."
@@ -137,7 +138,7 @@ en:
         missing_amount: Confirm the receipt total to show gross owner amounts.
         non_aud_amount: "This receipt is in %{currency}. Gross owner amounts are shown only for confirmed AUD totals."
         edit_shares: Edit property ownership shares
-        review_note: Gross ownership reference only. Confirm deductible use, GST and tax treatment separately.
+        review_note: Gross and recorded-use amounts are arithmetic references, not tax claims. Confirm GST and tax treatment separately.
       possible_duplicate_upload:
         one: "Possible duplicate upload: 1 other saved receipt"
         other: "Possible duplicate upload: %{count} other saved receipts"
@@ -292,18 +293,23 @@ en:
       no_transactions: No transactions match these filters.
       no_receipts: No unmatched receipts match these filters.
       property_title: Property ownership reference
-      property_note: "Gross shares from linked property receipts with a confirmed date, AUD amount, complete dated ownership and, when matched, one matching AUD expense transaction. These are shown separately from transaction and unmatched receipt totals above. They do not establish deductible amounts, rental use, GST treatment or whether a cost is capital."
+      property_note: "Gross shares from linked property receipts require a confirmed date, AUD amount, complete dated ownership and, when matched, one matching AUD expense transaction. Recorded-use allocations apportion the percentage entered by legal ownership; receipts without a percentage are marked. These figures are separate from the totals above and are not tax claims. Confirm rental use, GST treatment and whether a cost is capital."
       property_review_count:
         one: "1 linked property receipt needs review before its owner share can enter these reference totals."
         other: "%{count} linked property receipts need review before their owner shares can enter these reference totals."
       owner: Legal owner
       matched_receipts: Matched receipt evidence
+      recorded_use_allocation: Recorded-use allocation
+      use_unrecorded_count:
+        one: "1 receipt without a use percentage"
+        other: "%{count} receipts without a use percentage"
       receipt_count: Receipts
       property_records: Linked property receipts
       no_property_receipts: No linked property receipts match these filters.
       ownership_shares: Gross owner shares
       owner_share_amount: "%{owner}: %{percentage}% · %{amount}"
       owner_share_percentage: "%{owner}: %{percentage}%"
+      owner_recorded_use_amount: "At recorded use: %{amount}"
       status: Review status
       edit_property_ownership: Edit property ownership periods
       property_status:

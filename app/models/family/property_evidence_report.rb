@@ -3,7 +3,8 @@ class Family::PropertyEvidenceReport
     def ready? = status == :ready
     def matched? = receipt.transaction_id.present?
   end
-  OwnerRow = Data.define(:owner, :code, :matched_aud, :unmatched_aud, :receipt_count)
+  OwnerRow = Data.define(:owner, :code, :matched_aud, :unmatched_aud, :recorded_use_aud,
+    :unrecorded_use_count, :receipt_count)
 
   attr_reader :family, :user, :start_year, :entity, :code, :tag
 
@@ -60,10 +61,16 @@ class Family::PropertyEvidenceReport
           category_code = record.receipt.activity_tax_category_code
           key = [ share.entity.id, category_code ]
           totals[key] ||= { owner: share.entity, code: category_code,
-                            matched_aud: BigDecimal("0"), unmatched_aud: BigDecimal("0"), receipt_count: 0 }
+                            matched_aud: BigDecimal("0"), unmatched_aud: BigDecimal("0"),
+                            recorded_use_aud: BigDecimal("0"), unrecorded_use_count: 0, receipt_count: 0 }
           total = totals[key]
           field = record.matched? ? :matched_aud : :unmatched_aud
           total[field] += share.gross_amount_aud
+          if share.recorded_use_amount_aud
+            total[:recorded_use_aud] += share.recorded_use_amount_aud
+          else
+            total[:unrecorded_use_count] += 1
+          end
           total[:receipt_count] += 1
         end
       end
