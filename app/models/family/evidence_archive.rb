@@ -108,9 +108,11 @@ class Family::EvidenceArchive
     end
 
     manifest = {
-      version: 11,
+      version: 12,
       source_family_id: @family.id,
-      financial_entities: @family.financial_entities.order(:id).map { |entity| entity.as_json(only: %w[id name kind]) },
+      financial_entities: @family.financial_entities.order(:id).map do |entity|
+        entity.as_json(only: %w[id name kind sole_trader_tax_owner_id])
+      end,
       tags: @family.tags.order(:id).map { |tag| tag.as_json(only: %w[id name color]) },
       account_assignments: @family.accounts.where.not(financial_entity_id: nil).order(:id).pluck(:id, :financial_entity_id).map do |account_id, entity_id|
         { account_id: account_id, financial_entity_id: entity_id }
@@ -190,6 +192,7 @@ class Family::EvidenceArchive
 
     ActiveRecord::Base.transaction do
       entity_map = import_entities(manifest.fetch("financial_entities"), summary)
+      import_sole_trader_links(manifest.fetch("financial_entities"), entity_map) if manifest["version"] >= 12
       tag_map = import_tags(manifest.fetch("tags", []), summary)
       import_assignments(manifest.fetch("account_assignments"), :accounts, :account_id, entity_map, summary)
       import_owner_assignments(manifest.fetch("account_owner_assignments", []), entity_map, summary)
@@ -235,7 +238,7 @@ class Family::EvidenceArchive
     end
 
     def validate_manifest!(manifest)
-      raise Error, "Unsupported evidence archive" unless manifest.is_a?(Hash) && (1..11).cover?(manifest["version"])
+      raise Error, "Unsupported evidence archive" unless manifest.is_a?(Hash) && (1..12).cover?(manifest["version"])
       validate_uuid!(manifest["source_family_id"])
 
       %w[financial_entities account_assignments transaction_assignments receipts].each do |key|
@@ -272,6 +275,20 @@ class Family::EvidenceArchive
       raise Error, "Duplicate financial entity" unless entity_ids.uniq.size == entity_ids.size
       entity_names = manifest.fetch("financial_entities").map { |entity| entity.fetch("name") }
       raise Error, "Duplicate financial entity name" unless entity_names.uniq.size == entity_names.size
+      if manifest["version"] >= 12
+        entities_by_id = manifest.fetch("financial_entities").index_by { |entity| entity.fetch("id") }
+        entities_by_id.each_value do |entity|
+          raise Error, "Missing sole trader tax owner" unless entity.key?("sole_trader_tax_owner_id")
+
+          owner_id = entity["sole_trader_tax_owner_id"]
+          next if owner_id.nil?
+
+          validate_uuid!(owner_id)
+          unless entity["kind"] == "business" && entities_by_id[owner_id]&.fetch("kind") == "personal"
+            raise Error, "Invalid sole trader tax owner"
+          end
+        end
+      end
 
       tag_ids = manifest.fetch("tags", []).map do |tag|
         validate_uuid!(tag["id"])
@@ -532,6 +549,21 @@ class Family::EvidenceArchive
           summary[:entities_created] += 1
         end
         [ data.fetch("id"), entity ]
+      end
+    end
+
+    def import_sole_trader_links(entities, entity_map)
+      entities.each do |data|
+        owner_id = data.fetch("sole_trader_tax_owner_id")
+        next unless owner_id
+
+        business = entity_map.fetch(data.fetch("id"))
+        owner = entity_map.fetch(owner_id)
+        if business.sole_trader_tax_owner_id.present? && business.sole_trader_tax_owner_id != owner.id
+          raise Error, "Sole trader tax owner conflicts with target"
+        end
+
+        business.update!(sole_trader_tax_owner: owner) if business.sole_trader_tax_owner_id.nil?
       end
     end
 
