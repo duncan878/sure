@@ -15,6 +15,11 @@ class Family::DataExporter
     account_default_activity_entity activity_entity activity_entity_source amount currency name category tax_category_code estimated_deductible_use_percent
     tags notes receipt_ids evidence_paths
   ].freeze
+  PROPERTY_ALLOCATIONS_CSV_HEADERS = %w[
+    receipt_id purchased_on financial_year_start property_account_id property owner_entity
+    ownership_percent recorded_total_aud owner_gross_aud estimated_deductible_use_percent
+    owner_recorded_use_aud ownership_split_status linked_transaction_id evidence_path
+  ].freeze
 
   def initialize(family)
     @family = family
@@ -40,6 +45,9 @@ class Family::DataExporter
 
       zipfile.put_next_entry("receipts.csv")
       zipfile.write generate_receipts_csv
+
+      zipfile.put_next_entry("property_allocations.csv")
+      zipfile.write generate_property_allocations_csv
 
       # Add trades.csv
       zipfile.put_next_entry("trades.csv")
@@ -223,6 +231,38 @@ class Family::DataExporter
               receipts.map(&:id).join("; "),
               evidence_paths.join("; ")
             ]
+          end
+      end
+    end
+
+    def generate_property_allocations_csv
+      periods = @family.property_ownership_periods.includes(:financial_entity).group_by(&:property_account_id)
+      property_ids = @family.accounts.where(accountable_type: "Property").select(:id)
+
+      generate_sanitized_csv do |csv|
+        csv << PROPERTY_ALLOCATIONS_CSV_HEADERS
+
+        @family.receipts.where(property_account_id: property_ids)
+          .includes(:property_account, :matched_transaction).find_each do |receipt|
+            split = Receipt::PropertyOwnershipSplit.call(receipt, periods: periods.fetch(receipt.property_account_id, []))
+            (split.shares.presence || [ nil ]).each do |share|
+              csv << [
+                receipt.id,
+                receipt.purchased_on&.iso8601,
+                receipt.financial_year_start,
+                receipt.property_account_id,
+                receipt.property_account.name,
+                share&.entity&.name,
+                share&.share_percent&.to_s("F"),
+                receipt.amount_currency == "AUD" ? receipt.recorded_amount&.to_s("F") : nil,
+                share&.gross_amount_aud&.to_s("F"),
+                receipt.activity_deductible_use_percentage&.to_s("F"),
+                share&.recorded_use_amount_aud&.to_s("F"),
+                split.status,
+                receipt.transaction_id,
+                "evidence/receipts/#{receipt.id}"
+              ]
+            end
           end
       end
     end

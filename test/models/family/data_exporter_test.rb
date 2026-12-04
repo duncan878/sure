@@ -55,7 +55,7 @@ class Family::DataExporterTest < ActiveSupport::TestCase
     assert zip_data.is_a?(StringIO)
 
     # Check that the zip contains all expected files
-    expected_files = [ "version.txt", "accounts.csv", "transactions.csv", "entity_transactions.csv", "receipts.csv", "trades.csv", "categories.csv", "merchants.csv", "rules.csv", "attachments.json", "all.ndjson", "evidence/manifest.json" ]
+    expected_files = [ "version.txt", "accounts.csv", "transactions.csv", "entity_transactions.csv", "receipts.csv", "property_allocations.csv", "trades.csv", "categories.csv", "merchants.csv", "rules.csv", "attachments.json", "all.ndjson", "evidence/manifest.json" ]
 
     Zip::File.open_buffer(zip_data) do |zip|
       actual_files = zip.entries.map(&:name)
@@ -189,6 +189,8 @@ class Family::DataExporterTest < ActiveSupport::TestCase
 
       assert_equal Family::DataExporter::RECEIPTS_CSV_HEADERS, CSV.parse(zip.read("receipts.csv"), headers: true).headers
       assert_equal Family::DataExporter::ENTITY_TRANSACTIONS_CSV_HEADERS, CSV.parse(zip.read("entity_transactions.csv"), headers: true).headers
+      assert_equal Family::DataExporter::PROPERTY_ALLOCATIONS_CSV_HEADERS,
+        CSV.parse(zip.read("property_allocations.csv"), headers: true).headers
 
       # Check trades.csv
       trades_csv = zip.read("trades.csv")
@@ -316,6 +318,53 @@ class Family::DataExporterTest < ActiveSupport::TestCase
       assert_equal "2026", row["financial_year_start"]
       assert_equal "", row["purchased_on"]
       assert_equal "", row["suggested_purchased_on"]
+    end
+  end
+
+  test "exports dated property owner amounts and leaves unconfirmed allocations blank" do
+    property = accounts(:property)
+    alex = @family.financial_entities.create!(name: "Alex", kind: "personal")
+    sam = @family.financial_entities.create!(name: "Sam", kind: "personal")
+    [ alex, sam ].each do |owner|
+      @family.property_ownership_periods.create!(property_account: property, financial_entity: owner,
+        share_bps: 5000, start_on: Date.new(2026, 7, 1))
+    end
+
+    confirmed = create_property_receipt(name: "Property materials", property:, purchased_on: Date.new(2026, 7, 12),
+      recorded_amount: BigDecimal("10.01"), deductible_use_percentage: 50)
+    unconfirmed = create_property_receipt(name: "Date needs review", property:,
+      suggested_purchased_on: Date.new(2026, 7, 13), recorded_amount: 20)
+    other_property = @other_family.accounts.create!(name: "Other property", accountable: Property.new,
+      balance: 0, currency: "AUD")
+    other_receipt = @other_family.receipts.new(user: users(:empty), name: "Other family evidence",
+      property_account: other_property)
+    other_receipt.file.attach(io: StringIO.new("other receipt"), filename: "other.png", content_type: "image/png")
+    other_receipt.save!
+
+    Zip::File.open_buffer(@exporter.generate_export) do |zip|
+      rows = CSV.parse(zip.read("property_allocations.csv"), headers: true)
+      assert_equal [ confirmed.id, confirmed.id, unconfirmed.id ].sort, rows.map { |row| row["receipt_id"] }.sort
+      assert_nil zip.find_entry("evidence/receipts/#{other_receipt.id}")
+
+      owner_rows = rows.select { |row| row["receipt_id"] == confirmed.id }.index_by { |row| row["owner_entity"] }
+      assert_equal "ready", owner_rows.fetch("Alex")["ownership_split_status"]
+      assert_equal "50.0", owner_rows.fetch("Alex")["ownership_percent"]
+      assert_equal "10.01", owner_rows.fetch("Alex")["recorded_total_aud"]
+      assert_equal "5.01", owner_rows.fetch("Alex")["owner_gross_aud"]
+      assert_equal "2.51", owner_rows.fetch("Alex")["owner_recorded_use_aud"]
+      assert_equal "5.0", owner_rows.fetch("Sam")["owner_gross_aud"]
+      assert_equal "2.5", owner_rows.fetch("Sam")["owner_recorded_use_aud"]
+      assert_equal "50.0", owner_rows.fetch("Sam")["estimated_deductible_use_percent"]
+      assert_equal "2026", owner_rows.fetch("Sam")["financial_year_start"]
+      assert_equal "evidence/receipts/#{confirmed.id}", owner_rows.fetch("Sam")["evidence_path"]
+      assert_equal "receipt bytes", zip.read(owner_rows.fetch("Sam")["evidence_path"])
+
+      pending_row = rows.find { |row| row["receipt_id"] == unconfirmed.id }
+      assert_equal "missing_date", pending_row["ownership_split_status"]
+      assert_equal "", pending_row["owner_entity"]
+      assert_equal "", pending_row["owner_gross_aud"]
+      assert_equal "", pending_row["owner_recorded_use_aud"]
+      assert_equal "2026", pending_row["financial_year_start"]
     end
   end
 
@@ -1883,6 +1932,13 @@ class Family::DataExporterTest < ActiveSupport::TestCase
   end
 
   private
+
+    def create_property_receipt(name:, property:, **attributes)
+      receipt = @family.receipts.new(user: users(:family_admin), name:, property_account: property, **attributes)
+      receipt.file.attach(io: StringIO.new("receipt bytes"), filename: "receipt.png", content_type: "image/png")
+      receipt.save!
+      receipt
+    end
 
     def create_transaction_entry(account, amount:, date:, name:)
       account.entries.create!(
