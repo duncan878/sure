@@ -121,8 +121,8 @@ class TaxEvidenceControllerTest < ActionDispatch::IntegrationTest
     assert_select "section#linked-sole-traders" do
       assert_select "a[href='#{tax_evidence_path(financial_year: 2026, financial_entity_id: @entity.id)}']",
         text: @entity.name
-      assert_select "th", text: "Recorded net activity"
-      assert_select "td.privacy-sensitive", count: 3
+      assert_select "p", text: "Recorded net activity"
+      assert_select ".privacy-sensitive", count: 3
     end
 
     get tax_evidence_path(financial_year: 2026, financial_entity_id: other_person.id)
