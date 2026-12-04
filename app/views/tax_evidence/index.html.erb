@@ -6,7 +6,7 @@
 <% end %>
 
 <div class="space-y-6">
-  <%= form_with url: tax_evidence_path, method: :get, class: "bg-container rounded-xl shadow-border-xs p-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4 items-end" do %>
+  <%= form_with url: tax_evidence_path, method: :get, class: "bg-container rounded-xl shadow-border-xs p-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-5 items-end" do %>
     <div>
       <%= label_tag :financial_year, t("sure_family.receipts.filter_financial_year"), class: "block text-sm text-secondary" %>
       <%= select_tag :financial_year,
@@ -28,6 +28,12 @@
           grouped_options_for_select(TaxCategory.option_groups, @category_code),
         class: "w-full rounded-lg border border-secondary bg-container text-primary p-2" %>
     </div>
+    <div>
+      <%= label_tag :tag_id, t("sure_family.receipts.filter_tag"), class: "block text-sm text-secondary" %>
+      <%= select_tag :tag_id,
+        options_for_select([[t("sure_family.receipts.all_tags"), ""]] + Current.family.tags.alphabetically.pluck(:name, :id), @tag&.id),
+        class: "w-full rounded-lg border border-secondary bg-container text-primary p-2" %>
+    </div>
     <%= render DS::Button.new(text: t("sure_family.tax_evidence.show"), type: :submit) %>
   <% end %>
 
@@ -42,7 +48,7 @@
         <% table.with_column(t("sure_family.tax.title")) do |row| %>
           <%= link_to(row.code ? TaxCategory.label(row.code) : t("sure_family.tax.unclassified"),
             tax_evidence_path(financial_year: @financial_year, financial_entity_id: @entity&.id,
-              tax_category_code: row.code || "unclassified"), class: "text-primary underline") %>
+            tax_category_code: row.code || "unclassified", tag_id: @tag&.id), class: "text-primary underline") %>
         <% end %>
         <% table.with_column(t("sure_family.tax_evidence.transactions"), numeric: true) do |row| %>
           <span class="privacy-sensitive"><%= format_money(Money.new(row.transaction_aud, "AUD")) %></span>

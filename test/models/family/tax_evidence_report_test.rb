@@ -50,6 +50,24 @@ class Family::TaxEvidenceReportTest < ActiveSupport::TestCase
     assert_includes report.filtered_transactions("business_interest"), transfer
   end
 
+  test "filters review evidence by a tag on the expense or its matched receipt" do
+    tag = @family.tags.create!(name: "Tax: Review")
+    matched = create_receipt(name: "Matched evidence", date: Date.new(2026, 8, 10),
+      amount: 10, transaction: @transaction)
+    matched.tags << tag
+    unmatched = create_receipt(name: "Unmatched evidence", date: Date.new(2026, 8, 11), amount: 100)
+    unmatched.tags << tag
+    create_receipt(name: "Other evidence", date: Date.new(2026, 8, 12), amount: 200)
+
+    report = Family::TaxEvidenceReport.new(family: @family, user: @user, start_year: 2026, tag:)
+    row = report.rows.find { |item| item.code == "business_other" }
+
+    assert_equal 1, row.transaction_count
+    assert_equal 1, row.receipt_count
+    assert_equal [ @transaction ], report.filtered_transactions("business_other").to_a
+    assert_equal [ unmatched ], report.filtered_unmatched_receipts("business_other").to_a
+  end
+
   test "does not accept another family's user or entity" do
     other_user = users(:empty)
     other_entity = other_user.family.financial_entities.create!(name: "Other", kind: "personal")
@@ -59,6 +77,10 @@ class Family::TaxEvidenceReportTest < ActiveSupport::TestCase
     end
     assert_raises(ArgumentError) do
       Family::TaxEvidenceReport.new(family: @family, user: @user, start_year: 2026, entity: other_entity)
+    end
+    other_tag = other_user.family.tags.create!(name: "Other review")
+    assert_raises(ArgumentError) do
+      Family::TaxEvidenceReport.new(family: @family, user: @user, start_year: 2026, tag: other_tag)
     end
   end
 

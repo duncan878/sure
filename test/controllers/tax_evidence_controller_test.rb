@@ -28,6 +28,22 @@ class TaxEvidenceControllerTest < ActionDispatch::IntegrationTest
 
     get tax_evidence_path(tax_category_code: "unknown")
     assert_response :bad_request
+
+    other_tag = users(:empty).family.tags.create!(name: "Other review")
+    get tax_evidence_path(tag_id: other_tag.id)
+    assert_response :not_found
+  end
+
+  test "shows the selected review tag and keeps it in category links" do
+    tag = @user.family.tags.create!(name: "Tax: Review")
+    transactions(:one).tags << tag
+
+    get tax_evidence_path(financial_year: 2026, financial_entity_id: @entity.id, tag_id: tag.id)
+
+    assert_response :success
+    assert_select "select[name=tag_id] option[selected][value='#{tag.id}']", text: "Tax: Review"
+    assert_select "a[href='#{tax_evidence_path(financial_year: 2026, financial_entity_id: @entity.id,
+      tax_category_code: 'business_other', tag_id: tag.id)}']"
   end
 
   test "opens the exact unmatched receipt from the evidence list" do

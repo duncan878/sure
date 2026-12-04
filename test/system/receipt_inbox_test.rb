@@ -74,6 +74,7 @@ class ReceiptInboxTest < ApplicationSystemTestCase
       context.fillText("TEST RECEIPT", 30, 100);
       window.testReceiptCamera = source;
       window.testCameraRequests = [];
+      localStorage.removeItem("sure-receipt-preferred-camera");
       Object.defineProperty(navigator, "mediaDevices", {
         configurable: true,
         value: {
@@ -99,6 +100,12 @@ class ReceiptInboxTest < ApplicationSystemTestCase
     click_button "Take photo in Sure"
     assert_selector "[data-receipt-camera-target='panel']:not([hidden])"
     assert_selector "[data-receipt-camera-target='cameraChoice']:not([hidden])"
+    assert_equal "main", page.evaluate_script("window.testCameraRequests.at(-1).video.deviceId.exact")
+    find("#receipt-camera-select").select("Ultra wide")
+    assert_equal "ultra", page.evaluate_script("window.testCameraRequests.at(-1).video.deviceId.exact")
+    click_button "Cancel camera"
+    click_button "Take photo in Sure"
+    assert_equal "ultra", page.evaluate_script("window.testCameraRequests.at(-1).video.deviceId.exact")
     find("#receipt-camera-select").select("Main rear")
     assert_equal "main", page.evaluate_script("window.testCameraRequests.at(-1).video.deviceId.exact")
     assert_selector "[data-receipt-camera-target='panel']:not([hidden])"

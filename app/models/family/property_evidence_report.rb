@@ -5,17 +5,18 @@ class Family::PropertyEvidenceReport
   end
   OwnerRow = Data.define(:owner, :code, :matched_aud, :unmatched_aud, :receipt_count)
 
-  attr_reader :family, :user, :start_year, :entity, :code
+  attr_reader :family, :user, :start_year, :entity, :code, :tag
 
-  def initialize(family:, user:, start_year:, entity: nil, code: nil)
-    raise ArgumentError, "User and financial entity must belong to the family" if
-      user.family_id != family.id || (entity && entity.family_id != family.id)
+  def initialize(family:, user:, start_year:, entity: nil, code: nil, tag: nil)
+    raise ArgumentError, "User, financial entity and tag must belong to the family" if
+      user.family_id != family.id || (entity && entity.family_id != family.id) || (tag && tag.family_id != family.id)
 
     @family = family
     @user = user
     @start_year = start_year
     @entity = entity
     @code = code
+    @tag = tag
   end
 
   def records
@@ -86,7 +87,13 @@ class Family::PropertyEvidenceReport
       scope = family.receipts.visible_to(user)
         .where(property_account_id: user.accessible_accounts.where(accountable_type: "Property").select(:id))
         .for_financial_year(start_year, time_zone: family.resolved_time_zone)
-      entity ? scope.where(property_account_id: owner_property_ids.to_a) : scope
+      scope = scope.where(property_account_id: owner_property_ids.to_a) if entity
+      if tag
+        tagged_receipts = Tagging.where(tag_id: tag.id, taggable_type: "Receipt").select(:taggable_id)
+        tagged_transactions = Tagging.where(tag_id: tag.id, taggable_type: "Transaction").select(:taggable_id)
+        scope = scope.where(id: tagged_receipts).or(scope.where(transaction_id: tagged_transactions))
+      end
+      scope
     end
 
     def owner_property_ids
