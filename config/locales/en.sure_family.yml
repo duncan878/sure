@@ -290,7 +290,6 @@ en:
       amount_note: "AUD figures are recorded gross amounts, not deductible claims or tax estimates. Matched receipts appear with their transaction once; unmatched receipts are separate. Other currencies and missing receipt amounts are not included in AUD figures."
       sole_trader_title: Sole trader business linked to this individual
       sole_trader_note: "Full-year recorded business activity is shown separately from the personal totals below and ignores the category and tag filters. The net is not taxable profit; review GST, stock, depreciation, private use and loss rules before lodging. Open the business to review its evidence."
-      sole_trader_business: Business evidence
       sole_trader_net: Recorded net activity
       summary: Categories in this financial year
       all_categories: All categories

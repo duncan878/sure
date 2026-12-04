@@ -40,20 +40,36 @@
   <p class="text-sm text-secondary"><%= t("sure_family.tax_evidence.amount_note") %></p>
 
   <% if @report.linked_sole_trader_reports.any? %>
-    <section id="linked-sole-traders" class="bg-container rounded-xl shadow-border-xs p-4 space-y-3">
+    <section id="linked-sole-traders" class="space-y-3">
       <h2 class="text-lg font-medium text-primary"><%= t("sure_family.tax_evidence.sole_trader_title") %></h2>
       <p class="text-sm text-secondary"><%= t("sure_family.tax_evidence.sole_trader_note") %></p>
-      <%= render DS::Table.new(rows: @report.linked_sole_trader_reports, label: t("sure_family.tax_evidence.sole_trader_title")) do |table| %>
-        <% table.with_column(t("sure_family.tax_evidence.sole_trader_business")) do |business_report| %>
-          <%= link_to business_report.entity.name,
-            tax_evidence_path(financial_year: @financial_year, financial_entity_id: business_report.entity.id),
-            class: "text-primary underline" %>
+      <div class="grid gap-3 sm:grid-cols-2">
+        <% @report.linked_sole_trader_reports.each do |business_report| %>
+          <%= render DS::Card.new(class: "gap-3") do %>
+            <h3 class="font-medium text-primary">
+              <%= link_to business_report.entity.name,
+                tax_evidence_path(financial_year: @financial_year, financial_entity_id: business_report.entity.id),
+                class: "underline" %>
+            </h3>
+            <div>
+              <p class="text-sm text-secondary"><%= t("sure_family.tax_evidence.sole_trader_net") %></p>
+              <p class="text-xl font-medium text-primary privacy-sensitive"><%= format_money(business_report.net_money) %></p>
+            </div>
+            <dl class="grid grid-cols-2 gap-3 text-sm">
+              <div>
+                <dt class="text-secondary"><%= t("sure_family.entities.income") %></dt>
+                <dd class="text-primary privacy-sensitive"><%= format_money(business_report.income_money) %></dd>
+              </div>
+              <div>
+                <dt class="text-secondary"><%= t("sure_family.entities.expenses") %></dt>
+                <dd class="text-primary privacy-sensitive"><%= format_money(business_report.expense_money) %></dd>
+              </div>
+            </dl>
+            <p class="text-sm"><%= link_to t("sure_family.entities.unmatched_receipts", count: business_report.unmatched_receipt_count),
+              receipts_path(entity_id: business_report.entity.id, financial_year: @financial_year), class: "text-primary underline" %></p>
+          <% end %>
         <% end %>
-        <% table.with_column(t("sure_family.entities.income"), numeric: true, class: "privacy-sensitive") { |business_report| format_money(business_report.income_money) } %>
-        <% table.with_column(t("sure_family.entities.expenses"), numeric: true, class: "privacy-sensitive") { |business_report| format_money(business_report.expense_money) } %>
-        <% table.with_column(t("sure_family.tax_evidence.sole_trader_net"), numeric: true, class: "privacy-sensitive") { |business_report| format_money(business_report.net_money) } %>
-        <% table.with_column(t("sure_family.tax_evidence.unmatched_receipts"), numeric: true) { |business_report| business_report.unmatched_receipt_count.to_s } %>
-      <% end %>
+      </div>
     </section>
   <% end %>
 
