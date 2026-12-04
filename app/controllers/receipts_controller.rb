@@ -58,6 +58,9 @@ class ReceiptsController < ApplicationController
     @suggested_transactions = @unmatched_receipts.index_with do |receipt|
       Receipt::MatchSuggester.call(receipt, Current.annotatable_entries)
     end
+    @activity_suggestions = @unmatched_receipts.index_with do |receipt|
+      Receipt::ActivitySuggester.call(receipt, user: Current.user)
+    end
     render layout: "settings"
   end
 
@@ -85,6 +88,21 @@ class ReceiptsController < ApplicationController
   def update
     receipt = owned_receipts.find(params[:id])
     if params[:receipt].present?
+      if params.dig(:receipt, :accept_activity_suggestion) == "1"
+        suggestion = Receipt::ActivitySuggester.call(receipt, user: Current.user)
+        return redirect_to receipts_return_path, alert: t("sure_family.receipts.activity_suggestion_unavailable"), status: :see_other unless suggestion
+
+        attributes = {
+          financial_entity: suggestion.financial_entity,
+          category: suggestion.category,
+          tax_category_code: suggestion.tax_category_code
+        }.compact
+        if receipt.update_details_and_activity(attributes, user: Current.user)
+          return redirect_to receipts_return_path, notice: t("sure_family.receipts.activity_suggestion_saved"), status: :see_other
+        end
+        return redirect_to receipts_return_path, alert: receipt.errors.full_messages.to_sentence, status: :see_other
+      end
+
       if params.dig(:receipt, :accept_suggestions) == "1"
         if receipt.accept_extraction_suggestions
           auto_matched = Receipt::AutoMatcher.call(receipt, entries: Current.annotatable_entries, user: Current.user)

@@ -218,6 +218,10 @@ en:
       extract_again: Read receipt again
       likely_matches: Possible matches — confirm the right transaction
       confirm_match: Match
+      activity_suggestion_note: Some earlier receipts with this name agree on these classifications. Review them before applying; payment account ownership is unchanged.
+      use_activity_suggestion: Use suggested classification
+      activity_suggestion_saved: Suggested classification saved. Review the receipt before using it for tax.
+      activity_suggestion_unavailable: The suggested classification is no longer available. Review the receipt details.
     tax:
       title: Tax evidence category
       review_queue: Tax review queue

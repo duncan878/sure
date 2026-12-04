@@ -27,6 +27,25 @@
   <% if receipt.notes.present? %><p class="text-sm text-secondary"><%= receipt.notes %></p><% end %>
   <%= render "receipts/extraction_status", receipt: receipt, return_query_params: @return_query_params %>
   <%= button_to t("sure_family.receipts.extract_again"), extract_receipt_path(receipt), params: @return_query_params, class: "text-sm text-primary underline" %>
+  <% if (activity_suggestion = @activity_suggestions[receipt]) %>
+    <div class="rounded-lg border border-secondary p-3 space-y-2">
+      <p class="text-sm text-secondary"><%= t("sure_family.receipts.activity_suggestion_note") %></p>
+      <% if activity_suggestion.financial_entity %>
+        <p class="text-sm text-primary"><%= t("sure_family.entities.title") %>: <%= activity_suggestion.financial_entity.name %></p>
+      <% end %>
+      <% if activity_suggestion.category %>
+        <p class="text-sm text-primary"><%= t("sure_family.receipts.recorded_category", category: activity_suggestion.category.name) %></p>
+      <% end %>
+      <% if activity_suggestion.tax_category_code %>
+        <p class="text-sm text-primary"><%= t("sure_family.tax.title") %>: <%= TaxCategory.label(activity_suggestion.tax_category_code) %></p>
+      <% end %>
+      <%= form_with url: receipt_path(receipt), method: :patch, scope: :receipt do |form| %>
+        <%= render "receipts/return_fields", query_params: @return_query_params %>
+        <%= form.hidden_field :accept_activity_suggestion, value: "1" %>
+        <%= render DS::Button.new(text: t("sure_family.receipts.use_activity_suggestion"), type: :submit) %>
+      <% end %>
+    </div>
+  <% end %>
   <%= form_with url: receipt_path(receipt), method: :patch, scope: :receipt, class: "space-y-2" do |form| %>
     <%= render "receipts/return_fields", query_params: @return_query_params %>
     <%= form.label :name, t("sure_family.receipts.name"), class: "block text-sm text-secondary" %>

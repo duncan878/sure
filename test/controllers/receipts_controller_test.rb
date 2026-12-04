@@ -18,6 +18,30 @@ class ReceiptsControllerTest < ActionDispatch::IntegrationTest
     assert_select "h2", text: /Unmatched receipts/
   end
 
+  test "applies a consistent earlier receipt classification only after confirmation" do
+    business = @user.family.financial_entities.create!(name: "Workshop", kind: "business")
+    2.times do
+      @user.family.receipts.create!(user: @user, name: "Bunnings Warehouse", financial_entity: business,
+        category: categories(:food_and_drink), tax_category_code: "business_repairs",
+        file: fixture_file_upload("profile_image.png", "image/png"))
+    end
+    receipt = @user.family.receipts.create!(user: @user, name: "BUNNINGS WAREHOUSE",
+      file: fixture_file_upload("profile_image.png", "image/png"))
+
+    get receipts_path(receipt_id: receipt.id)
+    assert_response :success
+    assert_select "#receipt-#{receipt.id}", text: /Some earlier receipts with this name agree on these classifications/
+    assert_select "#receipt-#{receipt.id} form[action='#{receipt_path(receipt)}'] input[name='receipt[accept_activity_suggestion]'][value='1']"
+    assert_nil receipt.reload.financial_entity_id
+
+    patch receipt_path(receipt), params: { receipt: { accept_activity_suggestion: "1", financial_entity_id: "" } }
+    assert_redirected_to receipts_path
+    assert_equal business, receipt.reload.financial_entity
+    assert_equal categories(:food_and_drink), receipt.category
+    assert_equal "business_repairs", receipt.tax_category_code
+    assert receipt.file.attached?
+  end
+
   test "links a saved receipt to a property and filters by that property" do
     property = accounts(:property)
     post receipts_path, params: { receipt: {
