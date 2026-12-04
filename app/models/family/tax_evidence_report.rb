@@ -74,8 +74,10 @@ class Family::TaxEvidenceReport
       .order("entries.date DESC, entries.id DESC")
   end
 
-  def filtered_unmatched_receipts(code)
-    filter_code(unmatched_receipts, code).includes(:financial_entity, file_attachment: :blob)
+  def filtered_unmatched_receipts(code, needs_details: false)
+    scope = filter_code(unmatched_receipts, code)
+    scope = scope.missing_tax_evidence_details if needs_details
+    scope.includes(:financial_entity, file_attachment: :blob)
       .order(created_at: :desc, id: :desc)
   end
 
