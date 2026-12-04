@@ -34,6 +34,9 @@ class Receipt < ApplicationRecord
   validate :tags_belong_to_family
 
   scope :unmatched, -> { where(transaction_id: nil) }
+  scope :missing_tax_evidence_details, -> {
+    where("receipts.purchased_on IS NULL OR receipts.recorded_amount IS NULL OR receipts.tax_category_code IS NULL OR receipts.financial_entity_id IS NULL")
+  }
   scope :visible_to, ->(user) {
     where(family_id: user.family_id, user_id: user.admin? ? [ user.id, nil ] : user.id)
   }
@@ -90,6 +93,15 @@ class Receipt < ApplicationRecord
 
   def financial_year_date
     purchased_on || suggested_purchased_on || family.local_date(created_at)
+  end
+
+  def missing_tax_evidence_details
+    [
+      (:purchase_date if purchased_on.nil?),
+      (:amount if recorded_amount.nil?),
+      (:tax_category if tax_category_code.nil?),
+      (:activity_entity if financial_entity_id.nil?)
+    ].compact
   end
 
   def financial_year_start

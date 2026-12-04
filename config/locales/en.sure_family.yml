@@ -289,6 +289,17 @@ en:
       use_percentage: Estimated deductible use
       use_not_recorded: Not recorded
       amount_missing: Amount missing
+      receipt_review_note: "Check unmatched receipts before tax preparation. Suggested OCR dates and amounts still need confirmation."
+      show_receipts_needing_details: "Needs details (%{count})"
+      show_all_receipts: Show all unmatched receipts
+      details_to_confirm: Details to confirm
+      date_suggested: OCR suggestion
+      date_upload_fallback: Upload date
+      missing_details:
+        purchase_date: Purchase date
+        amount: Receipt amount
+        tax_category: Tax evidence category
+        activity_entity: Activity entity
       empty: No records in this financial year.
       no_transactions: No transactions match these filters.
       no_receipts: No unmatched receipts match these filters.

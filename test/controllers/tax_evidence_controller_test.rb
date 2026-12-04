@@ -65,6 +65,28 @@ class TaxEvidenceControllerTest < ActionDispatch::IntegrationTest
     assert_select "#unmatched-receipts article", count: 1
   end
 
+  test "filters unmatched receipts needing details while keeping direct receipt links" do
+    complete = @user.family.receipts.create!(user: @user, name: "Complete receipt",
+      purchased_on: Date.new(2026, 8, 12), financial_entity: @entity,
+      tax_category_code: "business_other", recorded_amount: 20,
+      file: fixture_file_upload("profile_image.png", "image/png"))
+    missing = @user.family.receipts.create!(user: @user, name: "Unconfirmed receipt",
+      suggested_purchased_on: Date.new(2026, 8, 12), financial_entity: @entity,
+      tax_category_code: "business_other",
+      file: fixture_file_upload("profile_image.png", "image/png"))
+
+    get tax_evidence_path(financial_year: 2026, financial_entity_id: @entity.id,
+      receipt_review: "needs_details")
+
+    assert_response :success
+    assert_select "#unmatched-receipts h2", text: "Unmatched receipts (1)"
+    assert_select "#unmatched-receipts a[href='#{receipts_path(receipt_id: missing.id, anchor: "receipt-#{missing.id}")}']",
+      text: "Unconfirmed receipt"
+    assert_select "#unmatched-receipts a[href='#{receipts_path(receipt_id: complete.id, anchor: "receipt-#{complete.id}")}']", count: 0
+    assert_select "#unmatched-receipts td", text: /Purchase date and Receipt amount/
+    assert_select "#unmatched-receipts td", text: /OCR suggestion/
+  end
+
   test "shows gross legal-owner shares separately from activity totals" do
     property = accounts(:property)
     owner = @user.family.financial_entities.create!(name: "Property owner", kind: "personal")
