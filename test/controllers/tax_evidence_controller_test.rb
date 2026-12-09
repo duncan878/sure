@@ -52,6 +52,20 @@ class TaxEvidenceControllerTest < ActionDispatch::IntegrationTest
     assert_select "#tax-document-#{document.id}", text: /Income statement/
   end
 
+  test "keeps the review tag when opening categorized tax documents" do
+    review = @user.family.tags.create!(name: "Tax: Review")
+    document = @user.family.tax_documents.create!(user: @user, name: "Review statement",
+      financial_year: 2026, financial_entity: @entity, tax_category_code: "employment_income",
+      file: { io: StringIO.new("statement"), filename: "statement.pdf", content_type: "application/pdf" })
+    document.tags << review
+
+    get tax_evidence_path(financial_year: 2026, financial_entity_id: @entity.id, tag_id: review.id)
+
+    assert_response :success
+    assert_select "a[href='#{tax_documents_path(financial_year: 2026, financial_entity_id: @entity.id,
+      tax_category_code: "employment_income", tag_id: review.id)}']", text: "1"
+  end
+
   test "rejects another family's entity and invalid category" do
     other = users(:empty).family.financial_entities.create!(name: "Other", kind: "personal")
 

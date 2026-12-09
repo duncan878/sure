@@ -62,6 +62,29 @@ class TaxDocumentsControllerTest < ActionDispatch::IntegrationTest
     assert_response :bad_request
   end
 
+  test "saves review tags and filters the inbox without exposing another user's document" do
+    review = @user.family.tags.create!(name: "Tax: Review")
+    post tax_documents_path, params: { tax_document: {
+      financial_year: 2026, financial_entity_id: @entity.id,
+      tag_ids: [ review.id ], file: fixture_file_upload("profile_image.png", "image/png")
+    } }
+    document = @user.family.tax_documents.find_by!(name: "profile_image.png")
+    assert_equal [ review ], document.tags.to_a
+
+    other = create_document(users(:family_member))
+    other.tags << review
+    get tax_documents_path(financial_year: 2026, tag_id: review.id)
+    assert_response :success
+    assert_select "#tax-document-#{document.id}", count: 1
+    assert_select "#tax-document-#{other.id}", count: 0
+
+    patch tax_document_path(document), params: { tax_document: { tag_ids: [ "" ] } }
+    assert_empty document.reload.tags
+    assert_equal @entity, document.financial_entity
+    get tax_documents_path(financial_year: 2026, tag_id: review.id)
+    assert_select "#tax-document-#{document.id}", count: 0
+  end
+
   test "another user or family cannot view, change or download a private document" do
     other = users(:family_member)
     document = create_document(other)

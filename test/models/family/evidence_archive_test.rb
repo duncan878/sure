@@ -10,16 +10,19 @@ class Family::EvidenceArchiveTest < ActiveSupport::TestCase
 
   test "tax document and private classification survive export and restore" do
     entity = @source.financial_entities.create!(name: "Individual tax", kind: "personal")
+    review_tag = @source.tags.create!(name: "Tax: Review")
     document = @source.tax_documents.create!(user: @source_user, financial_entity: entity,
       name: "Income statement", financial_year: 2026, tax_category_code: "employment_income",
       document_on: Date.new(2027, 7, 20), notes: "For 2026–27 return",
       file: { io: StringIO.new("income statement bytes"), filename: "income.pdf", content_type: "application/pdf" })
+    document.tags << review_tag
 
     Zip::File.open_buffer(Family::DataExporter.new(@source).generate_export) do |zipfile|
       manifest = JSON.parse(zipfile.read(Family::EvidenceArchive::MANIFEST_PATH))
       row = manifest.fetch("tax_documents").sole
-      assert_equal 13, manifest.fetch("version")
+      assert_equal 14, manifest.fetch("version")
       assert_equal document.id, row.fetch("id")
+      assert_equal [ review_tag.id ], row.fetch("tag_ids")
       assert_equal "income statement bytes", zipfile.read("evidence/tax_documents/#{document.id}")
 
       document.destroy!
@@ -31,12 +34,41 @@ class Family::EvidenceArchiveTest < ActiveSupport::TestCase
       assert_equal "Individual tax", imported.financial_entity.name
       assert_equal 2026, imported.financial_year
       assert_equal "employment_income", imported.tax_category_code
+      assert_equal [ "Tax: Review" ], imported.tags.pluck(:name)
       assert_equal Date.new(2027, 7, 20), imported.document_on
       assert_equal "income statement bytes", imported.file.download
 
       again = Family::EvidenceArchive.new(@target).import_from(zipfile, user: @target_user)
       assert_equal 1, again[:tax_documents_existing]
       assert_equal 1, @target.tax_documents.where(id: document.id).count
+    end
+  end
+
+  test "imports existing version 13 tax documents without tags" do
+    document = @source.tax_documents.create!(user: @source_user, name: "Earlier tax paper",
+      financial_year: 2026, file: { io: StringIO.new("earlier"), filename: "earlier.pdf", content_type: "application/pdf" })
+    export = Family::DataExporter.new(@source).generate_export
+    legacy = Zip::OutputStream.write_buffer do |output|
+      Zip::File.open_buffer(export) do |input|
+        input.each do |entry|
+          output.put_next_entry(entry.name)
+          if entry.name == Family::EvidenceArchive::MANIFEST_PATH
+            manifest = JSON.parse(input.read(entry.name))
+            manifest["version"] = 13
+            manifest.fetch("tax_documents").each { |row| row.delete("tag_ids") }
+            output.write(manifest.to_json)
+          else
+            output.write(input.read(entry.name))
+          end
+        end
+      end
+    end
+
+    document.destroy!
+    Zip::File.open_buffer(legacy) do |zipfile|
+      result = Family::EvidenceArchive.new(@target).import_from(zipfile, user: @target_user)
+      assert_equal 1, result[:tax_documents_created]
+      assert_empty @target.tax_documents.find(document.id).tags
     end
   end
 
@@ -57,7 +89,7 @@ class Family::EvidenceArchiveTest < ActiveSupport::TestCase
 
     Zip::File.open_buffer(export) do |zipfile|
       manifest = JSON.parse(zipfile.read(Family::EvidenceArchive::MANIFEST_PATH))
-      assert_equal 13, manifest.fetch("version")
+      assert_equal 14, manifest.fetch("version")
       assert_equal @source.id, manifest.fetch("source_family_id")
       assert_equal [ receipt.id ], manifest.fetch("receipts").map { |row| row.fetch("id") }
       assert_equal "42.35", manifest.fetch("receipts").first.fetch("recorded_amount")
@@ -392,7 +424,7 @@ class Family::EvidenceArchiveTest < ActiveSupport::TestCase
 
     Zip::File.open_buffer(Family::DataExporter.new(@source).generate_export) do |zipfile|
       manifest = JSON.parse(zipfile.read(Family::EvidenceArchive::MANIFEST_PATH))
-      assert_equal 13, manifest.fetch("version")
+      assert_equal 14, manifest.fetch("version")
       assert_equal "original invoice bytes", zipfile.read("evidence/transaction_attachments/#{source_attachment_id}")
 
       result = Family::EvidenceArchive.new(@target).import_from(zipfile, user: @target_user, import_session: session)

@@ -50,7 +50,7 @@
     icon: "plus",
     variant: :outline,
     href: tax_documents_path(financial_year: @financial_year, financial_entity_id: @entity&.id,
-      tax_category_code: @category_code == "unclassified" ? nil : @category_code)
+      tax_category_code: @category_code == "unclassified" ? nil : @category_code, tag_id: @tag&.id)
   ) %>
 
   <% if @report.linked_sole_trader_reports.any? %>
@@ -110,7 +110,7 @@
           <% if row.document_count.positive? %>
             <%= link_to row.document_count,
               tax_documents_path(financial_year: @financial_year, financial_entity_id: @entity&.id,
-                tax_category_code: row.code || "unclassified"), class: "text-primary underline" %>
+                tax_category_code: row.code || "unclassified", tag_id: @tag&.id), class: "text-primary underline" %>
           <% else %>
             0
           <% end %>

@@ -58,7 +58,7 @@ class Family::TaxEvidenceReport
     @documents ||= begin
       scope = family.tax_documents.visible_to(user).where(financial_year: start_year)
       scope = scope.where(financial_entity_id: entity.id) if entity
-      scope = scope.none if tag
+      scope = scope.tagged_with(tag.id) if tag
       scope
     end
   end

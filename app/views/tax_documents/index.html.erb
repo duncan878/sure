@@ -4,7 +4,7 @@
   <div class="space-y-2">
     <p class="text-sm text-secondary"><%= t("sure_family.tax_documents.description") %></p>
     <p><%= link_to t("sure_family.tax_evidence.title"), tax_evidence_path(financial_year: @financial_year,
-      financial_entity_id: @entity&.id, tax_category_code: @category_code), class: "text-sm text-primary underline" %></p>
+      financial_entity_id: @entity&.id, tax_category_code: @category_code, tag_id: @tag&.id), class: "text-sm text-primary underline" %></p>
   </div>
 
   <section class="bg-container rounded-xl shadow-border-xs p-4 space-y-3">
@@ -41,6 +41,7 @@
             class: "w-full rounded-lg border border-secondary bg-container text-primary p-2" %>
         </div>
       </div>
+      <%= render DS::TagSelect.new(form: form, tags: @tags, selected_ids: @tag ? [@tag.id] : []) %>
       <div>
         <%= form.label :notes, t("sure_family.tax_documents.notes"), class: "block text-sm text-secondary" %>
         <%= form.text_area :notes, rows: 2, class: "w-full rounded-lg border border-secondary bg-container text-primary p-2" %>
@@ -70,6 +71,12 @@
             grouped_options_for_select(TaxCategory.option_groups, @category_code),
           class: "w-full rounded-lg border border-secondary bg-container text-primary p-2" %>
       </div>
+      <div>
+        <%= label_tag :tag_id, t("sure_family.receipts.filter_tag"), class: "block text-sm text-secondary" %>
+        <%= select_tag :tag_id,
+          options_for_select([[t("sure_family.receipts.all_tags"), ""]] + @tags.map { |tag| [tag.name, tag.id] }, @tag&.id),
+          class: "w-full rounded-lg border border-secondary bg-container text-primary p-2" %>
+      </div>
       <%= render DS::Button.new(text: t("sure_family.tax_evidence.show"), type: :submit) %>
     <% end %>
     <% if @documents.empty? %>
@@ -81,6 +88,9 @@
             <h3 class="font-medium text-primary"><%= document.name %></h3>
             <p class="text-sm text-secondary"><%= document.financial_entity&.name || t("sure_family.entities.unassigned") %> ·
               <%= TaxCategory.label(document.tax_category_code) || t("sure_family.tax.unclassified") %></p>
+            <% if document.tags.any? %>
+              <p class="text-sm text-secondary"><%= document.tags.map(&:name).join(", ") %></p>
+            <% end %>
             <p><%= link_to t("sure_family.tax_documents.download"), download_tax_document_path(document), class: "text-sm text-primary underline" %></p>
             <details>
               <summary class="cursor-pointer text-sm text-primary"><%= t("sure_family.tax_documents.edit") %></summary>
@@ -99,6 +109,7 @@
                   grouped_options_for_select([[t("sure_family.tax.unclassified"), [[t("sure_family.tax.unclassified"), ""]]]] +
                     TaxCategory.option_groups, document.tax_category_code), {},
                   class: "w-full rounded-lg border border-secondary bg-container text-primary p-2" %>
+                <%= render DS::TagSelect.new(form: form, tags: @tags, selected_ids: document.tag_ids) %>
                 <%= form.label :notes, t("sure_family.tax_documents.notes"), class: "block text-sm text-secondary" %>
                 <%= form.text_area :notes, rows: 2, class: "w-full rounded-lg border border-secondary bg-container text-primary p-2" %>
                 <%= render DS::Button.new(text: t("sure_family.tax_documents.update"), type: :submit) %>

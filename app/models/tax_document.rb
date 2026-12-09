@@ -5,6 +5,8 @@ class TaxDocument < ApplicationRecord
   belongs_to :family
   belongs_to :user, optional: true
   belongs_to :financial_entity, optional: true
+  has_many :taggings, as: :taggable, dependent: :destroy
+  has_many :tags, through: :taggings
   has_one_attached :file
 
   validates :name, presence: true
@@ -12,11 +14,15 @@ class TaxDocument < ApplicationRecord
   validates :tax_category_code, inclusion: { in: TaxCategory::CODES }, allow_nil: true
   validate :file_is_present_and_supported
   validate :associations_belong_to_family
+  validate :tags_belong_to_family
 
   before_validation { self.tax_category_code = tax_category_code.presence }
 
   scope :visible_to, ->(user) {
     where(family_id: user.family_id, user_id: user.admin? ? [ user.id, nil ] : user.id)
+  }
+  scope :tagged_with, ->(tag_id) {
+    where(id: Tagging.where(taggable_type: "TaxDocument", tag_id:).select(:taggable_id))
   }
 
   private
@@ -34,5 +40,9 @@ class TaxDocument < ApplicationRecord
     def associations_belong_to_family
       errors.add(:user, :invalid) if user && user.family_id != family_id
       errors.add(:financial_entity, :invalid) if financial_entity && financial_entity.family_id != family_id
+    end
+
+    def tags_belong_to_family
+      errors.add(:tags, :invalid) if tags.any? { |tag| tag.family_id != family_id }
     end
 end
