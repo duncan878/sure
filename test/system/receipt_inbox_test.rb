@@ -42,6 +42,12 @@ class ReceiptInboxTest < ApplicationSystemTestCase
     assert_equal accounts(:property), receipt.property_account
     assert_equal BigDecimal("75"), receipt.deductible_use_percentage
 
+    within "article#receipt-#{receipt.id}" do
+      assert_selector "details:not([open]) summary", text: "Edit receipt details"
+      find("summary", text: "Edit receipt details").click
+      assert_selector "details[open] input[name='receipt[name]']"
+    end
+
     fill_in "Find a transaction to match", with: "Historical camera"
     within "#unmatched-receipts" do
       click_button "Search"

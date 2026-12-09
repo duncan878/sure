@@ -29,5 +29,6 @@ class TaxEvidenceReceiptReviewTest < ApplicationSystemTestCase
 
     assert_current_path receipts_path(receipt_id: receipt.id)
     assert_selector "article#receipt-#{receipt.id}"
+    assert_selector "article#receipt-#{receipt.id} details[open] summary", text: "Edit receipt details"
   end
 end

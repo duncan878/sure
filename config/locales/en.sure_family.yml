@@ -154,6 +154,7 @@ en:
       recorded_deductible_use: "Estimated deductible use: %{percentage}%"
       suggested_gst: "Suggested GST printed: AUD %{amount}. Check it against the receipt."
       save_details: Save receipt details
+      edit_details: Edit receipt details
       details_saved: Receipt details saved.
       matched_details_note: Entity, category, and deductible-use choices update the linked expense when you can edit it. Use account default to clear the entity override. Receipt date and total edits do not change the transaction.
       linked_expense_tags: "Expense tags: %{tags}. Change these from the transaction."

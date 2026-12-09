@@ -46,7 +46,9 @@
       <% end %>
     </div>
   <% end %>
-  <%= form_with url: receipt_path(receipt), method: :patch, scope: :receipt, class: "space-y-2" do |form| %>
+  <%= render DS::Disclosure.new(title: t("sure_family.receipts.edit_details"), align: :left,
+    open: @receipt_filter_id == receipt.id) do %>
+    <%= form_with url: receipt_path(receipt), method: :patch, scope: :receipt, class: "space-y-2" do |form| %>
     <%= render "receipts/return_fields", query_params: @return_query_params %>
     <%= form.label :name, t("sure_family.receipts.name"), class: "block text-sm text-secondary" %>
     <%= form.text_field :name, value: receipt.name, class: "w-full rounded-lg border border-secondary bg-container text-primary p-2" %>
@@ -73,6 +75,7 @@
     <%= form.label :notes, t("sure_family.receipts.notes"), class: "block text-sm text-secondary" %>
     <%= form.text_area :notes, value: receipt.notes, rows: 2, class: "w-full rounded-lg border border-secondary bg-container text-primary p-2" %>
     <%= render DS::Button.new(text: t("sure_family.receipts.save_details"), type: :submit) %>
+    <% end %>
   <% end %>
   <% if receipt.transaction_id %>
     <% if receipt.manual_expense_source? %>
