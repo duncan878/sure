@@ -490,6 +490,9 @@ Rails.application.routes.draw do
   patch "transactions/:id/financial_entity", to: "financial_entity_assignments#transaction", as: :transaction_financial_entity
   patch "transactions/:id/tax_category", to: "tax_classifications#transaction", as: :transaction_tax_category
   get "tax_evidence", to: "tax_evidence#index", as: :tax_evidence
+  resources :tax_documents, only: %i[index create update] do
+    get :download, on: :member
+  end
   resources :receipts, only: %i[index create update] do
     post :extract, on: :member
     get :extraction_status, on: :member

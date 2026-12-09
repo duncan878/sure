@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_01_010000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_10_010000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pgcrypto"
@@ -2867,6 +2867,25 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_01_010000) do
     t.index ["family_id", "name"], name: "index_tags_on_family_id_and_name", unique: true
   end
 
+  create_table "tax_documents", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
+    t.uuid "family_id", null: false
+    t.uuid "user_id"
+    t.uuid "financial_entity_id"
+    t.string "name", null: false
+    t.integer "financial_year", null: false
+    t.string "tax_category_code"
+    t.date "document_on"
+    t.text "notes"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["family_id", "financial_entity_id", "financial_year"], name: "index_tax_documents_on_entity_and_year"
+    t.index ["family_id", "financial_year", "created_at"], name: "idx_on_family_id_financial_year_created_at_d03ccfabd1"
+    t.index ["family_id"], name: "index_tax_documents_on_family_id"
+    t.index ["financial_entity_id"], name: "index_tax_documents_on_financial_entity_id"
+    t.index ["user_id"], name: "index_tax_documents_on_user_id"
+    t.check_constraint "financial_year >= 1900 AND financial_year <= 2100", name: "chk_tax_documents_financial_year"
+  end
+
   create_table "tool_calls", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
     t.datetime "created_at", null: false
     t.jsonb "extra_content"
@@ -3448,6 +3467,9 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_01_010000) do
   add_foreign_key "syncs", "syncs", column: "parent_id"
   add_foreign_key "taggings", "tags"
   add_foreign_key "tags", "families"
+  add_foreign_key "tax_documents", "families"
+  add_foreign_key "tax_documents", "financial_entities", column: ["financial_entity_id", "family_id"], primary_key: ["id", "family_id"]
+  add_foreign_key "tax_documents", "users", on_delete: :nullify
   add_foreign_key "tool_calls", "messages"
   add_foreign_key "trade_republic_accounts", "trade_republic_items"
   add_foreign_key "trade_republic_items", "families"

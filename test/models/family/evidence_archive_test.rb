@@ -8,6 +8,38 @@ class Family::EvidenceArchiveTest < ActiveSupport::TestCase
     @target_user = users(:empty)
   end
 
+  test "tax document and private classification survive export and restore" do
+    entity = @source.financial_entities.create!(name: "Individual tax", kind: "personal")
+    document = @source.tax_documents.create!(user: @source_user, financial_entity: entity,
+      name: "Income statement", financial_year: 2026, tax_category_code: "employment_income",
+      document_on: Date.new(2027, 7, 20), notes: "For 2026–27 return",
+      file: { io: StringIO.new("income statement bytes"), filename: "income.pdf", content_type: "application/pdf" })
+
+    Zip::File.open_buffer(Family::DataExporter.new(@source).generate_export) do |zipfile|
+      manifest = JSON.parse(zipfile.read(Family::EvidenceArchive::MANIFEST_PATH))
+      row = manifest.fetch("tax_documents").sole
+      assert_equal 13, manifest.fetch("version")
+      assert_equal document.id, row.fetch("id")
+      assert_equal "income statement bytes", zipfile.read("evidence/tax_documents/#{document.id}")
+
+      document.destroy!
+      restored = Family::EvidenceArchive.new(@target).import_from(zipfile, user: @target_user)
+      assert_equal 1, restored[:tax_documents_created]
+      assert_equal 1, restored[:tax_document_uploaders_reassigned]
+      imported = @target.tax_documents.find(document.id)
+      assert_equal @target_user, imported.user
+      assert_equal "Individual tax", imported.financial_entity.name
+      assert_equal 2026, imported.financial_year
+      assert_equal "employment_income", imported.tax_category_code
+      assert_equal Date.new(2027, 7, 20), imported.document_on
+      assert_equal "income statement bytes", imported.file.download
+
+      again = Family::EvidenceArchive.new(@target).import_from(zipfile, user: @target_user)
+      assert_equal 1, again[:tax_documents_existing]
+      assert_equal 1, @target.tax_documents.where(id: document.id).count
+    end
+  end
+
   test "family export carries receipt bytes and imports them without reentry" do
     entity = @source.financial_entities.create!(name: "Household evidence", kind: "household")
     account = accounts(:depository)
@@ -25,7 +57,7 @@ class Family::EvidenceArchiveTest < ActiveSupport::TestCase
 
     Zip::File.open_buffer(export) do |zipfile|
       manifest = JSON.parse(zipfile.read(Family::EvidenceArchive::MANIFEST_PATH))
-      assert_equal 12, manifest.fetch("version")
+      assert_equal 13, manifest.fetch("version")
       assert_equal @source.id, manifest.fetch("source_family_id")
       assert_equal [ receipt.id ], manifest.fetch("receipts").map { |row| row.fetch("id") }
       assert_equal "42.35", manifest.fetch("receipts").first.fetch("recorded_amount")
@@ -360,7 +392,7 @@ class Family::EvidenceArchiveTest < ActiveSupport::TestCase
 
     Zip::File.open_buffer(Family::DataExporter.new(@source).generate_export) do |zipfile|
       manifest = JSON.parse(zipfile.read(Family::EvidenceArchive::MANIFEST_PATH))
-      assert_equal 12, manifest.fetch("version")
+      assert_equal 13, manifest.fetch("version")
       assert_equal "original invoice bytes", zipfile.read("evidence/transaction_attachments/#{source_attachment_id}")
 
       result = Family::EvidenceArchive.new(@target).import_from(zipfile, user: @target_user, import_session: session)

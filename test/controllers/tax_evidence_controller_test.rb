@@ -26,6 +26,7 @@ class TaxEvidenceControllerTest < ActionDispatch::IntegrationTest
 
     get tax_evidence_path(context)
     assert_select "a[href='#{receipts_path(intake)}']", text: "Upload evidence for this selection"
+    assert_select "a[href='#{tax_documents_path(context)}']", text: "Upload a tax document"
 
     get receipts_path(intake)
     assert_response :success

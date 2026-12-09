@@ -354,3 +354,20 @@ en:
         duplicate_file: Duplicate receipt file needs review
         multiple_matched_receipts: Multiple receipts matched to one transaction
         matched_amount_unconfirmed: Matched expense amount or access needs review
+    tax_documents:
+      title: Tax documents
+      description: Keep income statements, trust papers and other tax evidence with the financial year they relate to. Only you can open your uploads.
+      upload: Upload a tax document
+      file: Document or photo
+      name: Name
+      name_hint: Leave blank to use the filename
+      document_on: Document date
+      notes: Notes
+      save: Save document
+      saved: Tax document saved
+      updated: Tax document details updated
+      inbox: Documents for this financial year
+      empty: No tax documents match this financial year and entity.
+      download: Download original
+      edit: Edit details
+      update: Update details
