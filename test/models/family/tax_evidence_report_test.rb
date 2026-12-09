@@ -100,6 +100,29 @@ class Family::TaxEvidenceReportTest < ActiveSupport::TestCase
     end
   end
 
+  test "includes only visible tax documents for the selected year and entity" do
+    create_document(@user, financial_year: 2026, entity: @entity)
+    create_document(users(:family_member), financial_year: 2026, entity: @entity)
+    create_document(@user, financial_year: 2025, entity: @entity)
+    other_entity = @family.financial_entities.create!(name: "Other activity", kind: "personal")
+    create_document(@user, financial_year: 2026, entity: other_entity)
+    foreign_user = users(:empty)
+    foreign_entity = foreign_user.family.financial_entities.create!(name: "Foreign", kind: "personal")
+    create_document(foreign_user, financial_year: 2026, entity: foreign_entity)
+
+    report = Family::TaxEvidenceReport.new(family: @family, user: @user, start_year: 2026, entity: @entity)
+    row = report.rows.find { |item| item.code == "employment_income" }
+
+    assert_equal 1, row.document_count
+    assert_equal 0, row.transaction_count
+    assert_equal 0, row.receipt_count
+
+    tag = @family.tags.create!(name: "Tax: Review")
+    tagged_report = Family::TaxEvidenceReport.new(family: @family, user: @user, start_year: 2026,
+      entity: @entity, tag:)
+    assert_nil tagged_report.rows.find { |item| item.code == "employment_income" }
+  end
+
   private
 
     def create_receipt(name:, date:, amount: nil, currency: "AUD", transaction: nil)
@@ -109,5 +132,11 @@ class Family::TaxEvidenceReportTest < ActiveSupport::TestCase
       receipt.file.attach(io: StringIO.new("receipt bytes"), filename: "receipt.png", content_type: "image/png")
       receipt.save!
       receipt
+    end
+
+    def create_document(user, financial_year:, entity:)
+      user.family.tax_documents.create!(user:, name: "Income statement", financial_year:,
+        financial_entity: entity, tax_category_code: "employment_income",
+        file: { io: StringIO.new("statement"), filename: "statement.pdf", content_type: "application/pdf" })
     end
 end

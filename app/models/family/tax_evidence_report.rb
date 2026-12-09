@@ -1,6 +1,6 @@
 class Family::TaxEvidenceReport
   Row = Data.define(:code, :transaction_count, :transaction_aud, :transaction_unconverted_count,
-                    :receipt_count, :receipt_aud, :receipt_uncounted_count)
+                    :receipt_count, :receipt_aud, :receipt_uncounted_count, :document_count)
 
   attr_reader :family, :user, :start_year, :entity, :tag
 
@@ -54,6 +54,15 @@ class Family::TaxEvidenceReport
     end
   end
 
+  def documents
+    @documents ||= begin
+      scope = family.tax_documents.visible_to(user).where(financial_year: start_year)
+      scope = scope.where(financial_entity_id: entity.id) if entity
+      scope = scope.none if tag
+      scope
+    end
+  end
+
   def rows
     @rows ||= begin
       transaction_values = transactions.group("transactions.tax_category_code").pluck(
@@ -68,13 +77,16 @@ class Family::TaxEvidenceReport
         Arel.sql("COALESCE(SUM(CASE WHEN receipts.amount_currency = 'AUD' THEN receipts.recorded_amount ELSE 0 END), 0)"),
         Arel.sql("COUNT(*) FILTER (WHERE receipts.amount_currency IS DISTINCT FROM 'AUD' OR receipts.recorded_amount IS NULL)")
       ).index_by(&:first)
+      document_counts = documents.group(:tax_category_code).count
 
-      (transaction_values.keys | receipt_values.keys).sort_by { |code| [ code.nil? ? 0 : 1, TaxCategory.label(code).to_s ] }.map do |code|
+      (transaction_values.keys | receipt_values.keys | document_counts.keys)
+        .sort_by { |code| [ code.nil? ? 0 : 1, TaxCategory.label(code).to_s ] }.map do |code|
         transaction = transaction_values[code] || [ code, 0, 0, 0 ]
         receipt = receipt_values[code] || [ code, 0, 0, 0 ]
         Row.new(code:, transaction_count: transaction[1], transaction_aud: transaction[2],
                 transaction_unconverted_count: transaction[3], receipt_count: receipt[1],
-                receipt_aud: receipt[2], receipt_uncounted_count: receipt[3])
+                receipt_aud: receipt[2], receipt_uncounted_count: receipt[3],
+                document_count: document_counts.fetch(code, 0))
       end
     end
   end

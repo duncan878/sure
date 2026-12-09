@@ -35,6 +35,23 @@ class TaxEvidenceControllerTest < ActionDispatch::IntegrationTest
     assert_select "select[name=financial_year] option[selected][value='2026']"
   end
 
+  test "links a document-only category from the tax evidence summary" do
+    document = @user.family.tax_documents.create!(user: @user, name: "Income statement",
+      financial_year: 2026, financial_entity: @entity, tax_category_code: "employment_income",
+      file: { io: StringIO.new("statement"), filename: "statement.pdf", content_type: "application/pdf" })
+
+    get tax_evidence_path(financial_year: 2026, financial_entity_id: @entity.id)
+
+    assert_response :success
+    assert_select "th", text: "Documents"
+    assert_select "a[href='#{tax_documents_path(financial_year: 2026, financial_entity_id: @entity.id,
+      tax_category_code: "employment_income")}']", text: "1"
+
+    get tax_documents_path(financial_year: 2026, financial_entity_id: @entity.id,
+      tax_category_code: "employment_income")
+    assert_select "#tax-document-#{document.id}", text: /Income statement/
+  end
+
   test "rejects another family's entity and invalid category" do
     other = users(:empty).family.financial_entities.create!(name: "Other", kind: "personal")
 

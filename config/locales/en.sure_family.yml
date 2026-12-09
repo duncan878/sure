@@ -303,6 +303,7 @@ en:
       add_evidence: Upload evidence for this selection
       transactions: Transactions
       unmatched_receipts: Unmatched receipts
+      documents: Documents
       uncounted: Without AUD amount
       record: Record
       recorded_amount: Recorded amount
