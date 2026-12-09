@@ -84,7 +84,7 @@ class ReceiptInboxTest < ApplicationSystemTestCase
           },
           enumerateDevices: async () => [
             { kind: "videoinput", deviceId: "ultra", label: "Ultra wide" },
-            { kind: "videoinput", deviceId: "main", label: "Main rear" }
+            { kind: "videoinput", deviceId: "main", label: "Main camera" }
           ]
         }
       });
@@ -106,7 +106,7 @@ class ReceiptInboxTest < ApplicationSystemTestCase
     click_button "Cancel camera"
     click_button "Take photo in Sure"
     assert_equal "ultra", page.evaluate_script("window.testCameraRequests.at(-1).video.deviceId.exact")
-    find("#receipt-camera-select").select("Main rear")
+    find("#receipt-camera-select").select("Main camera")
     assert_equal "main", page.evaluate_script("window.testCameraRequests.at(-1).video.deviceId.exact")
     assert_selector "[data-receipt-camera-target='panel']:not([hidden])"
     click_button "Use this photo"
