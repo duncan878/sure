@@ -11,12 +11,13 @@ class Receipt::ActivitySuggester
 
     previous = Receipt.visible_to(user).where.not(id: receipt.id)
       .where("LOWER(receipts.name) = ?", name.downcase)
+      .includes(matched_transaction: [ :financial_entity, { entry: { account: :financial_entity } } ])
       .order(created_at: :desc).limit(50).to_a
     return if previous.length < 2
 
-    entity_id = consistent_value(previous, :financial_entity_id) unless receipt.financial_entity_id
-    category_id = consistent_value(previous, :category_id) unless receipt.category_id
-    tax_code = consistent_value(previous, :tax_category_code) unless receipt.tax_category_code
+    entity_id = consistent_value(previous) { |prior| prior.activity_financial_entity&.id } unless receipt.financial_entity_id
+    category_id = consistent_value(previous, &:activity_category_id) unless receipt.category_id
+    tax_code = consistent_value(previous, &:activity_tax_category_code) unless receipt.tax_category_code
     suggestion = Suggestion.new(
       financial_entity: receipt.family.financial_entities.find_by(id: entity_id),
       category: receipt.family.categories.find_by(id: category_id),
@@ -25,8 +26,8 @@ class Receipt::ActivitySuggester
     suggestion if suggestion.any?
   end
 
-  def self.consistent_value(receipts, attribute)
-    values = receipts.filter_map { |receipt| receipt.public_send(attribute) }
+  def self.consistent_value(receipts, &block)
+    values = receipts.filter_map(&block)
     values.first if values.length >= 2 && values.uniq.one?
   end
   private_class_method :consistent_value

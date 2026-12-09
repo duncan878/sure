@@ -30,6 +30,20 @@ class Receipt::ActivitySuggesterTest < ActiveSupport::TestCase
     assert_equal @category, suggestion.category
   end
 
+  test "uses recorded activity on matched receipts instead of their payment account" do
+    transaction = transactions(:one)
+    transaction.entry.account.update!(financial_entity: @household)
+    transaction.update!(financial_entity: @business, category: @category, tax_category_code: "business_repairs")
+    create_receipt(matched_transaction: transaction)
+    create_receipt(financial_entity: @business, category: @category, tax_category_code: "business_repairs")
+
+    suggestion = Receipt::ActivitySuggester.call(create_receipt, user: @user)
+
+    assert_equal @business, suggestion.financial_entity
+    assert_equal @category, suggestion.category
+    assert_equal "business_repairs", suggestion.tax_category_code
+  end
+
   test "does not replace an existing classification or use another member's private receipts" do
     2.times { create_receipt(user: users(:family_member), financial_entity: @business) }
     receipt = create_receipt(financial_entity: @household)
