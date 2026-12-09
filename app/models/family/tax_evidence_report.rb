@@ -18,6 +18,16 @@ class Family::TaxEvidenceReport
   def start_date = Date.new(start_year, 7, 1)
   def end_date = Date.new(start_year + 1, 6, 30)
 
+  def linked_sole_trader_reports
+    @linked_sole_trader_reports ||= if entity&.kind == "personal"
+      entity.sole_trader_businesses.order(:name).map do |business|
+        FinancialEntity::FinancialYearReport.new(entity: business, user:, start_year:)
+      end
+    else
+      []
+    end
+  end
+
   def transactions
     @transactions ||= begin
       scope = family.transactions.visible.excluding_pending.merge(Entry.excluding_scheduled)

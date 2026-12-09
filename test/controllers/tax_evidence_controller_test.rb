@@ -87,4 +87,26 @@ class TaxEvidenceControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
     assert_select "article#receipt-#{receipt.id}", text: /At recorded use: AUD \$10\.00/
   end
+
+  test "links sole trader activity only from its individual tax evidence view" do
+    owner = @user.family.financial_entities.create!(name: "Individual", kind: "personal")
+    other_person = @user.family.financial_entities.create!(name: "Other individual", kind: "personal")
+    @entity.update!(sole_trader_tax_owner: owner)
+
+    get tax_evidence_path(financial_year: 2026, financial_entity_id: owner.id)
+
+    assert_response :success
+    assert_select "section#linked-sole-traders" do
+      assert_select "a[href='#{tax_evidence_path(financial_year: 2026, financial_entity_id: @entity.id)}']",
+        text: @entity.name
+      assert_select "p", text: "Recorded net activity"
+      assert_select ".privacy-sensitive", count: 3
+    end
+
+    get tax_evidence_path(financial_year: 2026, financial_entity_id: other_person.id)
+    assert_select "section#linked-sole-traders", count: 0
+
+    get tax_evidence_path(financial_year: 2026, financial_entity_id: @entity.id)
+    assert_select "section#linked-sole-traders", count: 0
+  end
 end
