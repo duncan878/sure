@@ -90,6 +90,7 @@ en:
       removed: Property ownership record removed.
     receipts:
       title: Receipt inbox
+      show_all: Show all receipts
       description: Photograph or upload a receipt now. Confirmed details can match a transaction automatically; others stay in the inbox.
       capture: Capture receipt
       take_photo: Take photo

@@ -38,13 +38,14 @@ class ReceiptInboxTest < ApplicationSystemTestCase
     receipt = Receipt.find_by!(name: "profile_image.png")
     assert receipt.file.attached?
     assert_nil receipt.transaction_id
+    assert_includes page.current_url, "receipt_id=#{receipt.id}"
+    assert_equal "#receipt-#{receipt.id}", page.evaluate_script("window.location.hash")
+    assert_link "Show all receipts", href: receipts_path
     assert_equal categories(:one), receipt.category
     assert_equal accounts(:property), receipt.property_account
     assert_equal BigDecimal("75"), receipt.deductible_use_percentage
 
     within "article#receipt-#{receipt.id}" do
-      assert_selector "details:not([open]) summary", text: "Edit receipt details"
-      find("summary", text: "Edit receipt details").click
       assert_selector "details[open] input[name='receipt[name]']"
     end
 

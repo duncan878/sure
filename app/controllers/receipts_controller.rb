@@ -82,7 +82,8 @@ class ReceiptsController < ApplicationController
     if receipt.save
       auto_matched = Receipt::AutoMatcher.call(receipt, entries: Current.annotatable_entries, user: Current.user)
       ExtractReceiptDetailsJob.perform_later(receipt)
-      redirect_to receipts_path, notice: t("sure_family.receipts.#{auto_matched ? 'auto_matched' : 'saved'}"), status: :see_other
+      redirect_to receipts_path(receipt_id: receipt.id, anchor: "receipt-#{receipt.id}"),
+        notice: t("sure_family.receipts.#{auto_matched ? 'auto_matched' : 'saved'}"), status: :see_other
     else
       redirect_to receipts_path, alert: receipt.errors.full_messages.to_sentence, status: :see_other
     end
