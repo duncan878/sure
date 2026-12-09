@@ -35,6 +35,31 @@ class TaxEvidenceControllerTest < ActionDispatch::IntegrationTest
     assert_select "select[name=financial_year] option[selected][value='2026']"
   end
 
+  test "downloads a private evidence package for the selected tax context" do
+    tag = @user.family.tags.create!(name: "Tax: Review")
+    transactions(:one).tags << tag
+    context = { financial_year: 2026, financial_entity_id: @entity.id,
+      tax_category_code: "business_other", tag_id: tag.id }
+
+    get tax_evidence_path(context)
+    assert_select "a[href='#{download_tax_evidence_path(context)}']", text: "Download accountant evidence"
+
+    get download_tax_evidence_path(context)
+    assert_response :success
+    assert_equal "application/zip", response.media_type
+    assert_match(/no-store/, response.headers.fetch("Cache-Control"))
+    Zip::File.open_buffer(response.body) do |zipfile|
+      rows = CSV.parse(zipfile.read("transactions.csv"), headers: true)
+      assert_equal [ transactions(:one).id ], rows.map { |row| row.fetch("transaction_id") }
+    end
+
+    foreign_entity = users(:empty).family.financial_entities.create!(name: "Other", kind: "personal")
+    get download_tax_evidence_path(financial_entity_id: foreign_entity.id)
+    assert_response :not_found
+    get download_tax_evidence_path(tax_category_code: "unknown")
+    assert_response :bad_request
+  end
+
   test "links a document-only category from the tax evidence summary" do
     document = @user.family.tax_documents.create!(user: @user, name: "Income statement",
       financial_year: 2026, financial_entity: @entity, tax_category_code: "employment_income",

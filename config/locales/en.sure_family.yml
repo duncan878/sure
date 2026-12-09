@@ -301,6 +301,15 @@ en:
       all_categories: All categories
       show: Show records
       add_evidence: Upload evidence for this selection
+      download_package: Download accountant evidence
+      package_note: "Downloads this selection's accessible transactions, receipts, tax documents and property ownership references with original files. Figures are recorded evidence, not tax claims."
+      package_too_large: "This package exceeds 250 MB of original files. Narrow the year, entity, category or tag filters and try again."
+      package_incomplete: "An original evidence file could not be read. Check the family backup before sharing this package."
+      package_readme: |
+        Australian financial year %{start}–%{finish} tax evidence.
+        This package contains only records accessible to the person who downloaded it.
+        CSV figures are recorded gross amounts and ownership references, not deductible claims or tax estimates.
+        Review all classifications, private use, GST and supporting originals with your accountant before lodging.
       transactions: Transactions
       unmatched_receipts: Unmatched receipts
       documents: Documents

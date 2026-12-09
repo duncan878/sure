@@ -15,6 +15,8 @@ class TaxEvidenceReceiptReviewTest < ApplicationSystemTestCase
 
     page.current_window.resize_to(390, 844)
     visit tax_evidence_path(financial_year: 2026, financial_entity_id: entity.id)
+    assert_link "Download accountant evidence",
+      href: download_tax_evidence_path(financial_year: 2026, financial_entity_id: entity.id)
     within "#unmatched-receipts" do
       click_link "Needs details (1)"
       assert_text "Sample hardware receipt"

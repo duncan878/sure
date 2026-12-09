@@ -52,6 +52,14 @@
     href: tax_documents_path(financial_year: @financial_year, financial_entity_id: @entity&.id,
       tax_category_code: @category_code == "unclassified" ? nil : @category_code, tag_id: @tag&.id)
   ) %>
+  <%= render DS::Link.new(
+    text: t("sure_family.tax_evidence.download_package"),
+    icon: "download",
+    variant: :outline,
+    href: download_tax_evidence_path(financial_year: @financial_year, financial_entity_id: @entity&.id,
+      tax_category_code: @category_code, tag_id: @tag&.id)
+  ) %>
+  <p class="text-sm text-secondary"><%= t("sure_family.tax_evidence.package_note") %></p>
 
   <% if @report.linked_sole_trader_reports.any? %>
     <section id="linked-sole-traders" class="space-y-3">
