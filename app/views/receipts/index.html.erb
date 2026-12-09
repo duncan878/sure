@@ -70,10 +70,10 @@
           <%= render "receipts/category_field", form: form, selected_id: nil, field_id: "new_receipt_category_id" %>
           <%= render "receipts/property_field", form: form, selected_id: nil %>
           <%= render "receipts/tax_evidence_fields", form: form, receipt: nil %>
-          <%= render "receipts/tax_category_field", form: form, selected_code: nil %>
+          <%= render "receipts/tax_category_field", form: form, selected_code: @new_tax_category_code %>
           <div>
             <%= form.label :financial_entity_id, t("sure_family.entities.title"), class: "block text-sm text-secondary" %>
-            <%= form.select :financial_entity_id, [[t("sure_family.entities.unassigned"), ""]] + @entities.map { |entity| [entity.name, entity.id] }, {}, class: "w-full rounded-lg border border-secondary bg-container text-primary p-2" %>
+            <%= form.select :financial_entity_id, [[t("sure_family.entities.unassigned"), ""]] + @entities.map { |entity| [entity.name, entity.id] }, { selected: @new_entity_id }, class: "w-full rounded-lg border border-secondary bg-container text-primary p-2" %>
           </div>
           <%= render DS::TagSelect.new(form: form, tags: @tags, selected_ids: []) %>
           <div>

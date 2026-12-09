@@ -38,6 +38,13 @@
   <% end %>
 
   <p class="text-sm text-secondary"><%= t("sure_family.tax_evidence.amount_note") %></p>
+  <%= render DS::Link.new(
+    text: t("sure_family.tax_evidence.add_evidence"),
+    icon: "plus",
+    variant: :outline,
+    href: receipts_path(financial_year: @financial_year, entity_id: @entity&.id,
+      new_tax_category_code: @category_code == "unclassified" ? nil : @category_code)
+  ) %>
 
   <% if @report.linked_sole_trader_reports.any? %>
     <section id="linked-sole-traders" class="space-y-3">

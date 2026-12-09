@@ -20,6 +20,20 @@ class TaxEvidenceControllerTest < ActionDispatch::IntegrationTest
     assert_select "a[href='#{tax_evidence_path(financial_year: 2026, financial_entity_id: @entity.id, tax_category_code: 'business_other')}']"
   end
 
+  test "opens receipt capture with the selected year, entity and category" do
+    context = { financial_year: 2026, financial_entity_id: @entity.id, tax_category_code: "business_other" }
+    intake = { financial_year: 2026, entity_id: @entity.id, new_tax_category_code: "business_other" }
+
+    get tax_evidence_path(context)
+    assert_select "a[href='#{receipts_path(intake)}']", text: "Upload evidence for this selection"
+
+    get receipts_path(intake)
+    assert_response :success
+    assert_select "select[name='receipt[tax_category_code]'] option[selected][value='business_other']"
+    assert_select "select[name='receipt[financial_entity_id]'] option[selected][value='#{@entity.id}']"
+    assert_select "select[name=financial_year] option[selected][value='2026']"
+  end
+
   test "rejects another family's entity and invalid category" do
     other = users(:empty).family.financial_entities.create!(name: "Other", kind: "personal")
 

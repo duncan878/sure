@@ -298,6 +298,7 @@ en:
       summary: Categories in this financial year
       all_categories: All categories
       show: Show records
+      add_evidence: Upload evidence for this selection
       transactions: Transactions
       unmatched_receipts: Unmatched receipts
       uncounted: Without AUD amount

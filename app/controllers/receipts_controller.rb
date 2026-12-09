@@ -13,6 +13,8 @@ class ReceiptsController < ApplicationController
     @duplicate_of_id = params[:duplicate_of].to_s.presence
     @duplicate_of = owned_receipts.with_attached_file.find_by(id: @duplicate_of_id) if @duplicate_of_id
     @financial_year = selected_financial_year if params[:financial_year].present?
+    requested_tax_category = params[:new_tax_category_code].to_s
+    @new_tax_category_code = requested_tax_category if TaxCategory::CODES.include?(requested_tax_category)
     current_year = Date.current.month >= 7 ? Date.current.year : Date.current.year - 1
     years = ((current_year - 10)..(current_year + 1)).to_a
     years << @financial_year if @financial_year && !years.include?(@financial_year)
@@ -39,6 +41,7 @@ class ReceiptsController < ApplicationController
         .to_set
     end
     @entities = Current.family.financial_entities.order(:name)
+    @new_entity_id = @entities.find_by(id: @entity_filter_id)&.id
     @property_accounts = Current.user.accessible_accounts.where(accountable_type: "Property").order(:name).load
     displayed_receipts = @unmatched_receipts + @matched_receipts
     accessible_property_ids = @property_accounts.map(&:id).to_set
