@@ -51,8 +51,8 @@ class Family::TaxEvidencePackageTest < ActiveSupport::TestCase
   test "includes property evidence for a legal owner even when activity has no entity" do
     owner = @family.financial_entities.create!(name: "Property owner", kind: "personal")
     property = accounts(:property)
-    @family.property_ownership_periods.create!(property_account: property, financial_entity: owner,
-      share_bps: 10_000, start_on: Date.new(2026, 7, 1))
+    period = @family.property_ownership_periods.create!(property_account: property, financial_entity: owner,
+      share_bps: 10_000, start_on: Date.new(2026, 7, 1), source_ref: "Title deed")
     receipt = @family.receipts.create!(user: @user, name: "House supplies", property_account: property,
       purchased_on: Date.new(2026, 8, 12), recorded_amount: 25, amount_currency: "AUD",
       tax_category_code: "rental_repairs", deductible_use_percentage: 40,
@@ -70,6 +70,10 @@ class Family::TaxEvidencePackageTest < ActiveSupport::TestCase
       assert receipt_row
       assert_equal "house bytes", zipfile.read(receipt_row.fetch("evidence_path"))
       assert_equal "Property owner", owner_row.fetch("owner_entity")
+      assert_equal period.id, owner_row.fetch("ownership_period_id")
+      assert_equal "2026-07-01", owner_row.fetch("ownership_start_on")
+      assert_equal "", owner_row.fetch("ownership_end_on")
+      assert_equal "Title deed", owner_row.fetch("ownership_source_ref")
       assert_equal "100.0", owner_row.fetch("ownership_percent")
       assert_equal "25.0", owner_row.fetch("owner_gross_aud")
       assert_equal "10.0", owner_row.fetch("owner_recorded_use_aud")
