@@ -19,6 +19,7 @@ class TaxDocumentInboxTest < ApplicationSystemTestCase
       click_button "Save document"
     end
 
+    assert_text "Tax document saved"
     document = @user.family.tax_documents.find_by!(name: "Annual income statement")
     assert_equal [ review.id ], document.tag_ids
     assert_selector "#tax-document-#{document.id}", text: "Tax: Review"
