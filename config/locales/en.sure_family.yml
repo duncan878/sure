@@ -259,6 +259,7 @@ en:
         dividend_deduction: Dividend deductions
         gifts: Gifts or donations
         tax_affairs: Cost of managing tax affairs
+        personal_super_contribution: Personal super contribution evidence
         other_deduction: Other individual deductions
         business_sales: Business sales or service income
         business_stock: Stock purchases and cost of sales
@@ -288,6 +289,7 @@ en:
         rental_other: Other rental expenses
         trust_review: Trust item for accountant review
         smsf_review: SMSF item for accountant or auditor review
+        low_value_pool_review: Depreciating asset or low-value pool review
         capital_cost: Capital asset or cost-base item
         private: Private or non-claimable
     tax_evidence:
