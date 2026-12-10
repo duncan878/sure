@@ -90,6 +90,7 @@ en:
       removed: Property ownership record removed.
     receipts:
       title: Receipt inbox
+      show_all: Show all receipts
       description: Photograph or upload a receipt now. Confirmed details can match a transaction automatically; others stay in the inbox.
       capture: Capture receipt
       take_photo: Take photo
@@ -154,6 +155,7 @@ en:
       recorded_deductible_use: "Estimated deductible use: %{percentage}%"
       suggested_gst: "Suggested GST printed: AUD %{amount}. Check it against the receipt."
       save_details: Save receipt details
+      edit_details: Edit receipt details
       details_saved: Receipt details saved.
       matched_details_note: Entity, category, and deductible-use choices update the linked expense when you can edit it. Use account default to clear the entity override. Receipt date and total edits do not change the transaction.
       linked_expense_tags: "Expense tags: %{tags}. Change these from the transaction."
@@ -218,6 +220,10 @@ en:
       extract_again: Read receipt again
       likely_matches: Possible matches — confirm the right transaction
       confirm_match: Match
+      activity_suggestion_note: Some earlier receipts with this name agree on these classifications. Review them before applying; payment account ownership is unchanged.
+      use_activity_suggestion: Use suggested classification
+      activity_suggestion_saved: Suggested classification saved. Review the receipt before using it for tax.
+      activity_suggestion_unavailable: The suggested classification is no longer available. Review the receipt details.
     tax:
       title: Tax evidence category
       review_queue: Tax review queue
@@ -244,6 +250,10 @@ en:
         work_travel: Work-related travel expenses
         work_clothing: Work-related clothing and laundry
         work_self_education: Work-related self-education
+        work_home_office: Work-related home office
+        work_phone_internet: Work-related phone and internet
+        work_tools_equipment: Work-related tools and equipment
+        work_memberships: Union fees and professional memberships
         other_work: Other work-related expenses
         interest_deduction: Interest deductions
         dividend_deduction: Dividend deductions
@@ -261,11 +271,17 @@ en:
         business_depreciation: Business depreciation or asset claim
         business_vehicle: Business motor vehicle expenses
         business_repairs: Business repairs and maintenance
+        business_marketing: Business advertising and marketing
+        business_insurance: Business insurance
+        business_utilities: Business utilities
         business_other: Other business expenses or income
         rental_interest: Rental interest
         rental_rates: Rental council rates or land tax
         rental_agent_fees: Rental agent fees or commission
         rental_repairs: Rental repairs and maintenance
+        rental_insurance: Rental property insurance
+        rental_body_corporate: Rental body corporate fees
+        rental_water: Rental water and sewerage
         rental_borrowing: Rental borrowing expenses
         rental_depreciation: Rental decline in value
         rental_capital_works: Rental capital works
@@ -278,17 +294,42 @@ en:
       title: Tax evidence
       description: Review records collected for the July–June financial year by financial entity and tax evidence category.
       amount_note: "AUD figures are recorded gross amounts, not deductible claims or tax estimates. Matched receipts appear with their transaction once; unmatched receipts are separate. Other currencies and missing receipt amounts are not included in AUD figures."
+      sole_trader_title: Sole trader business linked to this individual
+      sole_trader_note: "Full-year recorded business activity is shown separately from the personal totals below and ignores the category and tag filters. The net is not taxable profit; review GST, stock, depreciation, private use and loss rules before lodging. Open the business to review its evidence."
+      sole_trader_net: Recorded net activity
       summary: Categories in this financial year
       all_categories: All categories
       show: Show records
+      add_evidence: Upload evidence for this selection
+      download_package: Download accountant evidence
+      package_note: "Downloads this selection's accessible transactions, receipts, tax documents and property ownership references with original files. Figures are recorded evidence, not tax claims."
+      package_too_large: "This package exceeds 250 MB of original files. Narrow the year, entity, category or tag filters and try again."
+      package_incomplete: "An original evidence file could not be read. Check the family backup before sharing this package."
+      package_readme: |
+        Australian financial year %{start}–%{finish} tax evidence.
+        This package contains only records accessible to the person who downloaded it.
+        CSV figures are recorded gross amounts and ownership references, not deductible claims or tax estimates.
+        Review all classifications, private use, GST and supporting originals with your accountant before lodging.
       transactions: Transactions
       unmatched_receipts: Unmatched receipts
+      documents: Documents
       uncounted: Without AUD amount
       record: Record
       recorded_amount: Recorded amount
       use_percentage: Estimated deductible use
       use_not_recorded: Not recorded
       amount_missing: Amount missing
+      receipt_review_note: "Check unmatched receipts before tax preparation. Suggested OCR dates and amounts still need confirmation."
+      show_receipts_needing_details: "Needs details (%{count})"
+      show_all_receipts: Show all unmatched receipts
+      details_to_confirm: Details to confirm
+      date_suggested: OCR suggestion
+      date_upload_fallback: Upload date
+      missing_details:
+        purchase_date: Purchase date
+        amount: Receipt amount
+        tax_category: Tax evidence category
+        activity_entity: Activity entity
       empty: No records in this financial year.
       no_transactions: No transactions match these filters.
       no_receipts: No unmatched receipts match these filters.
@@ -323,3 +364,20 @@ en:
         duplicate_file: Duplicate receipt file needs review
         multiple_matched_receipts: Multiple receipts matched to one transaction
         matched_amount_unconfirmed: Matched expense amount or access needs review
+    tax_documents:
+      title: Tax documents
+      description: Keep income statements, trust papers and other tax evidence with the financial year they relate to. Only you can open your uploads.
+      upload: Upload a tax document
+      file: Document or photo
+      name: Name
+      name_hint: Leave blank to use the filename
+      document_on: Document date
+      notes: Notes
+      save: Save document
+      saved: Tax document saved
+      updated: Tax document details updated
+      inbox: Documents for this financial year
+      empty: No tax documents match this financial year and entity.
+      download: Download original
+      edit: Edit details
+      update: Update details

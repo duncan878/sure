@@ -511,6 +511,47 @@ class ActiveStorageAuthorizationTest < ActionDispatch::IntegrationTest
     assert_response :redirect
   end
 
+  test "tax document blob and disk URLs stay private to the uploader" do
+    document = @user_a.family.tax_documents.create!(
+      user: @user_a, name: "Private tax statement", financial_year: 2026,
+      file: uploaded_file(filename: "tax.pdf", content_type: "application/pdf", content: "%PDF-1.4 private tax evidence")
+    )
+
+    sign_in @user_a
+    get rails_blob_path(document.file)
+    assert_response :redirect
+    disk_url = response.location
+    get disk_url
+    assert_response :success
+
+    sign_out @user_a
+    sign_in users(:family_member)
+    get rails_blob_path(document.file)
+    assert_response :not_found
+    get disk_url
+    assert_response :not_found
+
+    sign_in @user_b
+    get rails_blob_path(document.file)
+    assert_response :not_found
+  end
+
+  test "family admin can recover an orphaned tax document file" do
+    document = @user_a.family.tax_documents.create!(
+      user: @user_a, name: "Recovered tax statement", financial_year: 2026,
+      file: uploaded_file(filename: "tax.pdf", content_type: "application/pdf", content: "%PDF-1.4 private tax evidence")
+    )
+    document.update_column(:user_id, nil)
+
+    sign_in @user_a
+    get rails_blob_path(document.file)
+    assert_response :redirect
+
+    sign_in users(:family_member)
+    get rails_blob_path(document.file)
+    assert_response :not_found
+  end
+
   test "every attachment is either access-checked or intentionally public" do
     # Logos and avatars are not sensitive. Archived exports have no owning family;
     # ArchivedExportsController releases them by download token.

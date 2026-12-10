@@ -27,7 +27,28 @@
   <% if receipt.notes.present? %><p class="text-sm text-secondary"><%= receipt.notes %></p><% end %>
   <%= render "receipts/extraction_status", receipt: receipt, return_query_params: @return_query_params %>
   <%= button_to t("sure_family.receipts.extract_again"), extract_receipt_path(receipt), params: @return_query_params, class: "text-sm text-primary underline" %>
-  <%= form_with url: receipt_path(receipt), method: :patch, scope: :receipt, class: "space-y-2" do |form| %>
+  <% if (activity_suggestion = @activity_suggestions[receipt]) %>
+    <div class="rounded-lg border border-secondary p-3 space-y-2">
+      <p class="text-sm text-secondary"><%= t("sure_family.receipts.activity_suggestion_note") %></p>
+      <% if activity_suggestion.financial_entity %>
+        <p class="text-sm text-primary"><%= t("sure_family.entities.title") %>: <%= activity_suggestion.financial_entity.name %></p>
+      <% end %>
+      <% if activity_suggestion.category %>
+        <p class="text-sm text-primary"><%= t("sure_family.receipts.recorded_category", category: activity_suggestion.category.name) %></p>
+      <% end %>
+      <% if activity_suggestion.tax_category_code %>
+        <p class="text-sm text-primary"><%= t("sure_family.tax.title") %>: <%= TaxCategory.label(activity_suggestion.tax_category_code) %></p>
+      <% end %>
+      <%= form_with url: receipt_path(receipt), method: :patch, scope: :receipt do |form| %>
+        <%= render "receipts/return_fields", query_params: @return_query_params %>
+        <%= form.hidden_field :accept_activity_suggestion, value: "1" %>
+        <%= render DS::Button.new(text: t("sure_family.receipts.use_activity_suggestion"), type: :submit) %>
+      <% end %>
+    </div>
+  <% end %>
+  <%= render DS::Disclosure.new(title: t("sure_family.receipts.edit_details"), align: :left,
+    open: @receipt_filter_id == receipt.id) do %>
+    <%= form_with url: receipt_path(receipt), method: :patch, scope: :receipt, class: "space-y-2" do |form| %>
     <%= render "receipts/return_fields", query_params: @return_query_params %>
     <%= form.label :name, t("sure_family.receipts.name"), class: "block text-sm text-secondary" %>
     <%= form.text_field :name, value: receipt.name, class: "w-full rounded-lg border border-secondary bg-container text-primary p-2" %>
@@ -54,6 +75,7 @@
     <%= form.label :notes, t("sure_family.receipts.notes"), class: "block text-sm text-secondary" %>
     <%= form.text_area :notes, value: receipt.notes, rows: 2, class: "w-full rounded-lg border border-secondary bg-container text-primary p-2" %>
     <%= render DS::Button.new(text: t("sure_family.receipts.save_details"), type: :submit) %>
+    <% end %>
   <% end %>
   <% if receipt.transaction_id %>
     <% if receipt.manual_expense_source? %>

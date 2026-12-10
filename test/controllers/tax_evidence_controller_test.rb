@@ -20,6 +20,77 @@ class TaxEvidenceControllerTest < ActionDispatch::IntegrationTest
     assert_select "a[href='#{tax_evidence_path(financial_year: 2026, financial_entity_id: @entity.id, tax_category_code: 'business_other')}']"
   end
 
+  test "opens receipt capture with the selected year, entity and category" do
+    context = { financial_year: 2026, financial_entity_id: @entity.id, tax_category_code: "business_other" }
+    intake = { financial_year: 2026, entity_id: @entity.id, new_tax_category_code: "business_other" }
+
+    get tax_evidence_path(context)
+    assert_select "a[href='#{receipts_path(intake)}']", text: "Upload evidence for this selection"
+    assert_select "a[href='#{tax_documents_path(context)}']", text: "Upload a tax document"
+
+    get receipts_path(intake)
+    assert_response :success
+    assert_select "select[name='receipt[tax_category_code]'] option[selected][value='business_other']"
+    assert_select "select[name='receipt[financial_entity_id]'] option[selected][value='#{@entity.id}']"
+    assert_select "select[name=financial_year] option[selected][value='2026']"
+  end
+
+  test "downloads a private evidence package for the selected tax context" do
+    tag = @user.family.tags.create!(name: "Tax: Review")
+    transactions(:one).tags << tag
+    context = { financial_year: 2026, financial_entity_id: @entity.id,
+      tax_category_code: "business_other", tag_id: tag.id }
+
+    get tax_evidence_path(context)
+    assert_select "a[href='#{download_tax_evidence_path(context)}']", text: "Download accountant evidence"
+
+    get download_tax_evidence_path(context)
+    assert_response :success
+    assert_equal "application/zip", response.media_type
+    assert_match(/no-store/, response.headers.fetch("Cache-Control"))
+    Zip::File.open_buffer(response.body) do |zipfile|
+      rows = CSV.parse(zipfile.read("transactions.csv"), headers: true)
+      assert_equal [ transactions(:one).id ], rows.map { |row| row.fetch("transaction_id") }
+    end
+
+    foreign_entity = users(:empty).family.financial_entities.create!(name: "Other", kind: "personal")
+    get download_tax_evidence_path(financial_entity_id: foreign_entity.id)
+    assert_response :not_found
+    get download_tax_evidence_path(tax_category_code: "unknown")
+    assert_response :bad_request
+  end
+
+  test "links a document-only category from the tax evidence summary" do
+    document = @user.family.tax_documents.create!(user: @user, name: "Income statement",
+      financial_year: 2026, financial_entity: @entity, tax_category_code: "employment_income",
+      file: { io: StringIO.new("statement"), filename: "statement.pdf", content_type: "application/pdf" })
+
+    get tax_evidence_path(financial_year: 2026, financial_entity_id: @entity.id)
+
+    assert_response :success
+    assert_select "th", text: "Documents"
+    assert_select "a[href='#{tax_documents_path(financial_year: 2026, financial_entity_id: @entity.id,
+      tax_category_code: "employment_income")}']", text: "1"
+
+    get tax_documents_path(financial_year: 2026, financial_entity_id: @entity.id,
+      tax_category_code: "employment_income")
+    assert_select "#tax-document-#{document.id}", text: /Income statement/
+  end
+
+  test "keeps the review tag when opening categorized tax documents" do
+    review = @user.family.tags.create!(name: "Tax: Review")
+    document = @user.family.tax_documents.create!(user: @user, name: "Review statement",
+      financial_year: 2026, financial_entity: @entity, tax_category_code: "employment_income",
+      file: { io: StringIO.new("statement"), filename: "statement.pdf", content_type: "application/pdf" })
+    document.tags << review
+
+    get tax_evidence_path(financial_year: 2026, financial_entity_id: @entity.id, tag_id: review.id)
+
+    assert_response :success
+    assert_select "a[href='#{tax_documents_path(financial_year: 2026, financial_entity_id: @entity.id,
+      tax_category_code: "employment_income", tag_id: review.id)}']", text: "1"
+  end
+
   test "rejects another family's entity and invalid category" do
     other = users(:empty).family.financial_entities.create!(name: "Other", kind: "personal")
 
@@ -65,6 +136,28 @@ class TaxEvidenceControllerTest < ActionDispatch::IntegrationTest
     assert_select "#unmatched-receipts article", count: 1
   end
 
+  test "filters unmatched receipts needing details while keeping direct receipt links" do
+    complete = @user.family.receipts.create!(user: @user, name: "Complete receipt",
+      purchased_on: Date.new(2026, 8, 12), financial_entity: @entity,
+      tax_category_code: "business_other", recorded_amount: 20,
+      file: fixture_file_upload("profile_image.png", "image/png"))
+    missing = @user.family.receipts.create!(user: @user, name: "Unconfirmed receipt",
+      suggested_purchased_on: Date.new(2026, 8, 12), financial_entity: @entity,
+      tax_category_code: "business_other",
+      file: fixture_file_upload("profile_image.png", "image/png"))
+
+    get tax_evidence_path(financial_year: 2026, financial_entity_id: @entity.id,
+      receipt_review: "needs_details")
+
+    assert_response :success
+    assert_select "#unmatched-receipts h2", text: "Unmatched receipts (1)"
+    assert_select "#unmatched-receipts a[href='#{receipts_path(receipt_id: missing.id, anchor: "receipt-#{missing.id}")}']",
+      text: "Unconfirmed receipt"
+    assert_select "#unmatched-receipts a[href='#{receipts_path(receipt_id: complete.id, anchor: "receipt-#{complete.id}")}']", count: 0
+    assert_select "#unmatched-receipts td", text: /Purchase date and Receipt amount/
+    assert_select "#unmatched-receipts td", text: /OCR suggestion/
+  end
+
   test "shows gross legal-owner shares separately from activity totals" do
     property = accounts(:property)
     owner = @user.family.financial_entities.create!(name: "Property owner", kind: "personal")
@@ -86,5 +179,27 @@ class TaxEvidenceControllerTest < ActionDispatch::IntegrationTest
     get receipts_path(receipt_id: receipt.id)
     assert_response :success
     assert_select "article#receipt-#{receipt.id}", text: /At recorded use: AUD \$10\.00/
+  end
+
+  test "links sole trader activity only from its individual tax evidence view" do
+    owner = @user.family.financial_entities.create!(name: "Individual", kind: "personal")
+    other_person = @user.family.financial_entities.create!(name: "Other individual", kind: "personal")
+    @entity.update!(sole_trader_tax_owner: owner)
+
+    get tax_evidence_path(financial_year: 2026, financial_entity_id: owner.id)
+
+    assert_response :success
+    assert_select "section#linked-sole-traders" do
+      assert_select "a[href='#{tax_evidence_path(financial_year: 2026, financial_entity_id: @entity.id)}']",
+        text: @entity.name
+      assert_select "p", text: "Recorded net activity"
+      assert_select ".privacy-sensitive", count: 3
+    end
+
+    get tax_evidence_path(financial_year: 2026, financial_entity_id: other_person.id)
+    assert_select "section#linked-sole-traders", count: 0
+
+    get tax_evidence_path(financial_year: 2026, financial_entity_id: @entity.id)
+    assert_select "section#linked-sole-traders", count: 0
   end
 end
