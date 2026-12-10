@@ -345,6 +345,38 @@ class ReceiptsControllerTest < ActionDispatch::IntegrationTest
     assert_select "article", count: 0
   end
 
+  test "moves a receipt between tax review tags without changing its other tags" do
+    review = @user.family.tags.create!(name: "Tax: Review")
+    reviewed = @user.family.tags.create!(name: "Tax: Reviewed")
+    property = @user.family.tags.create!(name: "Household")
+    receipt = @user.family.receipts.create!(user: @user, name: "House invoice", tags: [ review, property ],
+      file: fixture_file_upload("profile_image.png", "image/png"))
+
+    get receipts_path(tag_id: review.id)
+    assert_select "#receipt-#{receipt.id} form[action='#{tax_review_receipt_path(receipt)}']",
+      text: /Mark receipt reviewed/
+
+    post tax_review_receipt_path(receipt), params: { state: "reviewed", tag_id: review.id }
+    assert_redirected_to receipts_path(tag_id: review.id)
+    assert_equal [ "Household", "Tax: Reviewed" ], receipt.reload.tags.pluck(:name).sort
+
+    get receipts_path(tag_id: review.id)
+    assert_select "#receipt-#{receipt.id}", count: 0
+    get receipts_path(tag_id: reviewed.id)
+    assert_select "#receipt-#{receipt.id} form[action='#{tax_review_receipt_path(receipt)}']",
+      text: /Review receipt again/
+
+    post tax_review_receipt_path(receipt), params: { state: "review" }
+    assert_equal [ "Household", "Tax: Review" ], receipt.reload.tags.pluck(:name).sort
+
+    post tax_review_receipt_path(receipt), params: { state: "review" }
+    assert_equal [ "Household", "Tax: Review" ], receipt.reload.tags.pluck(:name).sort
+
+    post tax_review_receipt_path(receipt), params: { state: "other" }
+    assert_response :unprocessable_entity
+    assert_equal [ "Household", "Tax: Review" ], receipt.reload.tags.pluck(:name).sort
+  end
+
   test "keeps receipt filters when searching transactions and saving details" do
     entity = @user.family.financial_entities.create!(name: "Workshop", kind: "business")
     review_tag = @user.family.tags.create!(name: "Tax: Review")
