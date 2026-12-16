@@ -244,11 +244,17 @@ en:
         specialist_review: Separate or specialist review
       categories:
         employment_income: Salary and wages
+        government_payments: Australian Government payments or pensions
+        super_income_stream: Personal superannuation income stream
+        super_lump_sum: Personal superannuation lump sum
         interest_income: Interest income
         dividend_income: Dividend income
+        employee_share_scheme: Employee share scheme income
+        partnership_income: Partnership income or loss
         rental_income: Rental income
         capital_gains: Capital gains or losses
         trust_distribution: Trust distribution received
+        foreign_income: Foreign source income
         other_income: Other individual income
         work_car: Work-related car expenses
         work_travel: Work-related travel expenses
