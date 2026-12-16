@@ -12,7 +12,8 @@ class Receipt::DetailsParser
     lines = text.to_s.lines.map(&:strip).reject(&:blank?)
     amount = amount_from(lines)
     date = date_from(lines)
-    { name: (name_from(lines) if date || amount), date:, amount:, gst: gst_from(lines, total: amount) }
+    { name: (name_from(lines) if date || amount), date:, amount:, gst: gst_from(lines, total: amount),
+      supplier_abn: supplier_abn_from(lines) }
   end
 
   def self.gst_from_totals_text(text, total:)
@@ -46,6 +47,14 @@ class Receipt::DetailsParser
         !line.match?(ISO_DATE_PATTERN) && !line.match?(NAMED_DATE_PATTERN) &&
         !line.match?(AMOUNT_PATTERN) && !line.match?(/www\.|https?:|@/i)
     end
+  end
+
+  def self.supplier_abn_from(lines)
+    lines.first(50).each do |line|
+      candidate = line[/\bABN\b\s*[:#]?\s*((?:\d[\s-]?){10}\d)(?!\d)/i, 1]
+      return AustralianBusinessNumber.normalize(candidate) if AustralianBusinessNumber.valid?(candidate)
+    end
+    nil
   end
 
   def self.date_from(lines)
@@ -111,5 +120,5 @@ class Receipt::DetailsParser
     amount = candidates.last
     amount if amount && (!total || amount <= total)
   end
-  private_class_method :name_from, :date_from, :valid_date, :amount_from, :amount_below_total_label, :gst_from
+  private_class_method :name_from, :supplier_abn_from, :date_from, :valid_date, :amount_from, :amount_below_total_label, :gst_from
 end

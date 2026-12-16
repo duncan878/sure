@@ -179,7 +179,7 @@ class Family::DataExporterTest < ActiveSupport::TestCase
 
       # Check version marker
       version_txt = zip.read("version.txt")
-      assert_includes version_txt, "export_version: 4"
+      assert_includes version_txt, "export_version: 5"
       refute_includes version_txt, "csv_export_version"
 
       # Check transactions.csv
@@ -232,7 +232,7 @@ class Family::DataExporterTest < ActiveSupport::TestCase
     receipt = @family.receipts.new(
       user: users(:family_admin), matched_transaction: transaction, category: @category, name: "=BUNNINGS",
       purchased_on: Date.new(2026, 7, 12), recorded_amount: 42.35, amount_currency: "AUD",
-      gst_shown_amount_aud: 3.85, deductible_use_percentage: 75, notes: "@review"
+      gst_shown_amount_aud: 3.85, supplier_abn: "51 824 753 556", deductible_use_percentage: 75, notes: "@review"
     )
     receipt.property_account = accounts(:property)
     receipt.file.attach(io: StringIO.new("synthetic receipt bytes"), filename: "receipt.png", content_type: "image/png")
@@ -242,7 +242,7 @@ class Family::DataExporterTest < ActiveSupport::TestCase
     pending = @family.receipts.new(
       user: users(:family_admin), financial_entity: activity, category: @category, name: "Unmatched receipt",
       suggested_purchased_on: Date.new(2026, 8, 2), suggested_amount: 10,
-      suggested_gst_amount_aud: 0.90, tax_category_code: "business_repairs"
+      suggested_gst_amount_aud: 0.90, suggested_supplier_abn: "53004085616", tax_category_code: "business_repairs"
     )
     pending.file.attach(io: StringIO.new("unmatched evidence"), filename: "pending.png", content_type: "image/png")
     pending.save!
@@ -275,6 +275,8 @@ class Family::DataExporterTest < ActiveSupport::TestCase
       assert_equal transaction.id, row["linked_transaction_id"]
       assert_equal "42.35", row["recorded_total"]
       assert_equal "3.85", row["gst_printed_aud"]
+      assert_equal "51824753556", row["supplier_abn"]
+      assert_equal "", row["suggested_supplier_abn"]
       assert_equal "75.0", row["estimated_deductible_use_percent"]
       assert_equal "Test Tag", row["tags"]
       assert_equal "'@review", row["notes"]
@@ -286,6 +288,7 @@ class Family::DataExporterTest < ActiveSupport::TestCase
       assert_equal "2026", pending_row["financial_year_start"]
       assert_equal "10.0", pending_row["suggested_total"]
       assert_equal "0.9", pending_row["suggested_gst_aud"]
+      assert_equal "53004085616", pending_row["suggested_supplier_abn"]
       assert_equal "", pending_row["payment_account"]
       assert_equal "unmatched evidence", zip.read(pending_row["evidence_path"])
       assert_nil zip.find_entry("evidence/receipts/#{foreign.id}")

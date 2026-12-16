@@ -2,13 +2,13 @@ require "zip"
 require "csv"
 
 class Family::DataExporter
-  EXPORT_VERSION = 4
+  EXPORT_VERSION = 5
   TRANSACTIONS_CSV_HEADERS = [ "date", "account_name", "amount", "name", "category", "tags", "notes", "currency" ].freeze
   RECEIPTS_CSV_HEADERS = %w[
     receipt_id status name purchased_on suggested_purchased_on financial_year_start activity_entity receipt_category activity_category tax_category_code tax_category_label
     property_account_id property
     payment_account payment_account_owner_entity linked_transaction_id recorded_total currency
-    suggested_total gst_printed_aud suggested_gst_aud estimated_deductible_use_percent tags notes evidence_path
+    suggested_total gst_printed_aud suggested_gst_aud supplier_abn suggested_supplier_abn estimated_deductible_use_percent tags notes evidence_path
   ].freeze
   ENTITY_TRANSACTIONS_CSV_HEADERS = %w[
     transaction_id entry_id date financial_year_start payment_account payment_account_owner_entity
@@ -187,6 +187,8 @@ class Family::DataExporter
               receipt.suggested_amount&.to_s("F"),
               receipt.gst_shown_amount_aud&.to_s("F"),
               receipt.suggested_gst_amount_aud&.to_s("F"),
+              receipt.supplier_abn,
+              receipt.suggested_supplier_abn,
               receipt.activity_deductible_use_percentage&.to_s("F"),
               receipt.tags.map(&:name).sort.join("; "),
               receipt.notes,

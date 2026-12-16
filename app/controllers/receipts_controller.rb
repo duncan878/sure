@@ -122,7 +122,7 @@ class ReceiptsController < ApplicationController
       attributes[:category] = selected_category if receipt_params.key?(:category_id)
       attributes[:property_account] = selected_property_account if receipt_params.key?(:property_account_id)
       attributes.merge!(receipt_params.slice(:name, :purchased_on, :notes, :recorded_amount, :amount_currency,
-        :gst_shown_amount_aud, :deductible_use_percentage, :tax_category_code).to_h.symbolize_keys)
+        :gst_shown_amount_aud, :deductible_use_percentage, :tax_category_code, :supplier_abn).to_h.symbolize_keys)
       tags = selected_tags if receipt_params.key?(:tag_ids)
       if receipt.update_details_and_activity(attributes, user: Current.user, tags:)
         match_details_changed = receipt.saved_changes.keys.intersect?(%w[name purchased_on recorded_amount amount_currency])
@@ -245,7 +245,7 @@ class ReceiptsController < ApplicationController
 
     def receipt_params
       params.require(:receipt).permit(:name, :purchased_on, :notes, :financial_entity_id, :category_id, :property_account_id, :file, :camera_file, :recorded_amount,
-        :amount_currency, :gst_shown_amount_aud, :deductible_use_percentage, :tax_category_code, tag_ids: [])
+        :amount_currency, :gst_shown_amount_aud, :deductible_use_percentage, :tax_category_code, :supplier_abn, tag_ids: [])
     end
 
     def selected_tags

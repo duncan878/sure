@@ -21,12 +21,15 @@
     <% if receipt.gst_shown_amount_aud.nil? && receipt.suggested_gst_amount_aud.present? %>
       <p class="text-sm text-secondary"><%= t("sure_family.receipts.suggested_gst", amount: number_to_currency(receipt.suggested_gst_amount_aud, unit: "", precision: 2).strip) %></p>
     <% end %>
+    <% if receipt.supplier_abn.nil? && receipt.suggested_supplier_abn.present? %>
+      <p class="text-sm text-secondary"><%= t("sure_family.receipts.suggested_supplier_abn", abn: receipt.suggested_supplier_abn) %></p>
+    <% end %>
     <% if receipt.unconfirmed_extraction_suggestions? %>
       <%= button_to t("sure_family.receipts.use_suggestions", currency: receipt.amount_currency), receipt_path(receipt),
         method: :patch, params: { receipt: { accept_suggestions: "1" } }.merge(return_query_params),
         class: "text-sm text-primary underline", form: { data: { turbo_frame: "_top" } } %>
     <% end %>
-    <% if receipt.suggested_name.blank? && receipt.suggested_purchased_on.nil? && receipt.suggested_amount.nil? && receipt.suggested_gst_amount_aud.nil? %>
+    <% if receipt.suggested_name.blank? && receipt.suggested_purchased_on.nil? && receipt.suggested_amount.nil? && receipt.suggested_gst_amount_aud.nil? && receipt.suggested_supplier_abn.nil? %>
       <p class="text-sm text-secondary"><%= t("sure_family.receipts.extraction_empty") %></p>
     <% end %>
   <% elsif receipt.extraction_status == "failed" %>

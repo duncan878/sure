@@ -159,6 +159,10 @@ en:
       duplicate_filter_note: "Showing receipts with the same file size and checksum."
       clear_duplicate_filter: Show all receipts
       gst_shown_amount_aud: GST printed (AUD)
+      supplier_abn: Supplier ABN on receipt
+      supplier_abn_note: Check this against the receipt. A valid number does not confirm GST registration.
+      recorded_supplier_abn: "Supplier ABN: %{abn}"
+      suggested_supplier_abn: "Suggested supplier ABN: %{abn}. Check it against the receipt."
       deductible_use_percentage: Estimated deductible use (%)
       tax_evidence_note: "For review only. These values do not calculate a GST credit or tax deduction."
       recorded_gst: "GST printed: AUD %{amount}"
