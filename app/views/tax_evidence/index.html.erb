@@ -39,6 +39,12 @@
 
   <p class="text-sm text-secondary"><%= t("sure_family.tax_evidence.amount_note") %></p>
   <%= render DS::Link.new(
+    text: t("sure_family.gst_evidence.title"),
+    icon: "receipt",
+    variant: :outline,
+    href: gst_receipt_evidence_path(financial_year: @financial_year, financial_entity_id: @entity&.id)
+  ) %>
+  <%= render DS::Link.new(
     text: t("sure_family.tax_evidence.add_evidence"),
     icon: "plus",
     variant: :outline,
