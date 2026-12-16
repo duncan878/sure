@@ -15,6 +15,8 @@ class TaxEvidenceController < ApplicationController
       start_year: @financial_year, entity: @entity, code: @category_code, tag: @tag)
     @property_pagy, @property_records = pagy_array(@property_report.visible_records,
       limit: 20, page_param: :property_page)
+    @property_transaction_pagy, @property_transactions = pagy_array(@property_report.visible_transaction_records,
+      limit: 20, page_param: :property_transaction_page)
     @breadcrumbs = [ [ t("breadcrumbs.home"), root_path ], [ t("breadcrumbs.reports"), reports_path ],
       [ t("sure_family.tax_evidence.title"), nil ] ]
   end

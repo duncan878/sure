@@ -230,6 +230,23 @@
       <% end %>
     <% end %>
 
+    <% dialog.with_section(title: t("sure_family.property_ownership.transaction_title")) do %>
+      <%= form_with url: transaction_property_account_path(@entry.transaction), method: :patch,
+        data: { turbo_frame: "_top" }, class: "space-y-2" do %>
+        <%= label_tag :property_account_id, t("sure_family.property_ownership.transaction_property"),
+          class: "block text-sm text-secondary" %>
+        <%= select_tag :property_account_id,
+          options_for_select([[t("sure_family.property_ownership.no_property"), ""]] +
+            Current.user.accessible_accounts.where(accountable_type: "Property").order(:name).pluck(:name, :id),
+            @entry.transaction.property_account_id),
+          disabled: !can_annotate_entry?, class: "w-full rounded-lg border border-secondary bg-container text-primary p-2" %>
+        <p class="text-sm text-secondary"><%= t("sure_family.property_ownership.transaction_help") %></p>
+        <% if can_annotate_entry? %>
+          <%= render DS::Button.new(text: t("sure_family.entities.save_assignment"), type: :submit) %>
+        <% end %>
+      <% end %>
+    <% end %>
+
     <% if (details = build_transaction_extra_details(@entry)) %>
       <% dialog.with_section(title: t(".additional_details"), open: false) do %>
         <div class="px-3 py-2 space-y-3">

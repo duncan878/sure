@@ -27,7 +27,13 @@ class Family::TaxEvidencePackage
   end
 
   def generate
-    transactions = report.filtered_transactions(code)
+    property_report = Family::PropertyEvidenceReport.new(family: report.family, user: report.user,
+      start_year: report.start_year, entity: report.entity, code:, tag: report.tag)
+    property_records = property_report.visible_records
+    property_transaction_records = property_report.visible_transaction_records
+    transaction_ids = report.filtered_transactions(code).pluck(:id) |
+      property_transaction_records.map { |record| record.transaction.id }
+    transactions = report.family.transactions.where(id: transaction_ids)
       .includes(:category, :tags, entry: { account: [ :financial_entity, :owner_financial_entity ] })
       .with_attached_attachments.to_a
     unmatched_receipts = report.filtered_unmatched_receipts(code).includes(:tags, :category, :property_account,
@@ -37,8 +43,6 @@ class Family::TaxEvidencePackage
       .includes(:tags, :category, :property_account, :financial_entity,
         matched_transaction: { entry: { account: [ :financial_entity, :owner_financial_entity ] } },
         file_attachment: :blob).to_a
-    property_records = Family::PropertyEvidenceReport.new(family: report.family, user: report.user,
-      start_year: report.start_year, entity: report.entity, code:, tag: report.tag).visible_records
     receipts = (unmatched_receipts + matched_receipts + property_records.map(&:receipt))
       .uniq(&:id).sort_by { |receipt| [ receipt.financial_year_date, receipt.id ] }
     documents = selected_documents.includes(:tags, :financial_entity, file_attachment: :blob)
@@ -67,7 +71,8 @@ class Family::TaxEvidencePackage
       add_text(zipfile, "receipts.csv", receipts_csv(receipts, receipt_files))
       add_text(zipfile, "tax_documents.csv", documents_csv(documents, document_files))
       add_text(zipfile, "transaction_attachments.csv", attachments_csv(attachments, attachment_files))
-      add_text(zipfile, "property_ownership.csv", property_csv(property_records, receipt_files))
+      add_text(zipfile, "property_ownership.csv",
+        property_csv(property_records, property_transaction_records, receipt_files, attachment_files))
     end
   end
 
@@ -178,7 +183,7 @@ class Family::TaxEvidencePackage
       end
     end
 
-    def property_csv(records, receipt_files)
+    def property_csv(records, transaction_records, receipt_files, attachment_files)
       csv(%w[receipt_id property status owner_entity ownership_period_id ownership_start_on
              ownership_end_on ownership_source_ref ownership_percent owner_gross_aud
              estimated_deductible_use_percent owner_recorded_use_aud linked_transaction_id evidence_path]) do |write|
@@ -195,6 +200,20 @@ class Family::TaxEvidencePackage
               share&.gross_amount_aud&.to_s("F"), receipt.activity_deductible_use_percentage&.to_s("F"),
               share&.recorded_use_amount_aud&.to_s("F"), receipt.transaction_id,
               receipt_files.fetch(receipt.id).fetch(:path) ])
+          end
+        end
+        transaction_records.each do |record|
+          transaction = record.transaction
+          shares = record.split.shares.presence || [ nil ]
+          shares.each do |share|
+            next if share && report.entity && share.entity.id != report.entity.id
+
+            paths = transaction.attachments.map { |attachment| attachment_files.fetch(attachment.id).fetch(:path) }
+            write.call([ nil, transaction.property_account.name, record.status,
+              share&.entity&.name, share&.period&.id, share&.period&.start_on&.iso8601,
+              share&.period&.end_on&.iso8601, share&.period&.source_ref, share&.share_percent&.to_s("F"),
+              share&.gross_amount_aud&.to_s("F"), transaction.deductible_use_percentage&.to_s("F"),
+              share&.recorded_use_amount_aud&.to_s("F"), transaction.id, paths.join("; ") ])
           end
         end
       end

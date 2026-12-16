@@ -81,6 +81,34 @@ class Family::TaxEvidencePackageTest < ActiveSupport::TestCase
     end
   end
 
+  test "exports a direct property transaction and its attachment for a legal owner" do
+    owner = @family.financial_entities.create!(name: "House owner", kind: "personal")
+    property = accounts(:property)
+    @family.property_ownership_periods.create!(property_account: property, financial_entity: owner,
+      share_bps: 10_000, start_on: Date.new(2026, 7, 1))
+    @transaction.entry.update!(amount: 25, currency: "AUD")
+    @transaction.update!(property_account: property, tax_category_code: "rental_repairs",
+      deductible_use_percentage: 40)
+    @transaction.attachments.attach(io: StringIO.new("house invoice"), filename: "invoice.pdf",
+      content_type: "application/pdf")
+
+    report = Family::TaxEvidenceReport.new(family: @family, user: @user, start_year: 2026, entity: owner)
+    Zip::File.open_buffer(Family::TaxEvidencePackage.new(report:, code: "rental_repairs").generate) do |zipfile|
+      transaction_row = CSV.parse(zipfile.read("transactions.csv"), headers: true)
+        .find { |row| row["transaction_id"] == @transaction.id }
+      property_row = CSV.parse(zipfile.read("property_ownership.csv"), headers: true)
+        .find { |row| row["linked_transaction_id"] == @transaction.id }
+
+      assert transaction_row
+      assert property_row
+      assert_equal "", property_row.fetch("receipt_id")
+      assert_equal "House owner", property_row.fetch("owner_entity")
+      assert_equal "25.0", property_row.fetch("owner_gross_aud")
+      assert_equal "10.0", property_row.fetch("owner_recorded_use_aud")
+      assert_equal "house invoice", zipfile.read(property_row.fetch("evidence_path"))
+    end
+  end
+
   private
 
     def create_receipt(name:, date:, bytes:)

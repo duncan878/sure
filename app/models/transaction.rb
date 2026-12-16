@@ -5,8 +5,11 @@ class Transaction < ApplicationRecord
   belongs_to :merchant, optional: true
   belongs_to :transfer, optional: true
   belongs_to :financial_entity, optional: true
+  belongs_to :property_account, class_name: "Account", optional: true
   has_many :receipts, foreign_key: :transaction_id, inverse_of: :matched_transaction, dependent: :nullify
   validate :financial_entity_belongs_to_family
+  validate :property_account_is_accessible_to_family
+  validate :property_account_agrees_with_receipts
   validates :tax_category_code, inclusion: { in: TaxCategory::CODES }, allow_nil: true
   validates :deductible_use_percentage, numericality: { greater_than_or_equal_to: 0, less_than_or_equal_to: 100 }, allow_nil: true
   before_validation { self.tax_category_code = tax_category_code.presence }
@@ -19,6 +22,20 @@ class Transaction < ApplicationRecord
     return unless financial_entity
 
     errors.add(:financial_entity, :invalid) if financial_entity.family_id != entry&.account&.family_id
+  end
+
+  def property_account_is_accessible_to_family
+    return unless property_account
+
+    account = entry&.account
+    errors.add(:property_account, :invalid) unless account &&
+      property_account.family_id == account.family_id && property_account.accountable_type == "Property"
+  end
+
+  def property_account_agrees_with_receipts
+    return unless property_account_id
+
+    errors.add(:property_account, :invalid) if receipts.where.not(property_account_id: [ nil, property_account_id ]).exists?
   end
 
   has_many :taggings, as: :taggable, dependent: :destroy

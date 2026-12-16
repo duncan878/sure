@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_10_010000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_17_010000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pgcrypto"
@@ -3011,6 +3011,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_10_010000) do
     t.uuid "financial_entity_id"
     t.string "tax_category_code"
     t.decimal "deductible_use_percentage", precision: 5, scale: 2
+    t.uuid "property_account_id"
     t.index "(((extra -> 'goal'::text) ->> 'pledge_id'::text))", name: "ix_transactions_extra_goal_pledge_id", unique: true, where: "(((extra -> 'goal'::text) ->> 'pledge_id'::text) IS NOT NULL)"
     t.index ["category_id"], name: "index_transactions_on_category_id"
     t.index ["external_id"], name: "index_transactions_on_external_id"
@@ -3019,6 +3020,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_10_010000) do
     t.index ["investment_activity_label"], name: "index_transactions_on_investment_activity_label"
     t.index ["kind"], name: "index_transactions_on_kind"
     t.index ["merchant_id"], name: "index_transactions_on_merchant_id"
+    t.index ["property_account_id"], name: "index_transactions_on_property_account_id"
     t.index ["tax_category_code"], name: "index_transactions_on_tax_category_code"
     t.index ["transfer_id"], name: "index_transactions_on_transfer_id"
     t.check_constraint "deductible_use_percentage IS NULL OR deductible_use_percentage >= 0::numeric AND deductible_use_percentage <= 100::numeric", name: "chk_transactions_deductible_use_percentage"
@@ -3477,6 +3479,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_10_010000) do
   add_foreign_key "trades", "securities"
   add_foreign_key "trading212_accounts", "trading212_items"
   add_foreign_key "trading212_items", "families"
+  add_foreign_key "transactions", "accounts", column: "property_account_id", on_delete: :nullify
   add_foreign_key "transactions", "categories", on_delete: :nullify
   add_foreign_key "transactions", "financial_entities"
   add_foreign_key "transactions", "merchants"
