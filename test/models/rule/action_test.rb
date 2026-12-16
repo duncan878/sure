@@ -88,6 +88,38 @@ class Rule::ActionTest < ActiveSupport::TestCase
     assert_equal business, @txn1.reload.financial_entity
   end
 
+  test "set_transaction_tax_category fills missing evidence codes without replacing reviewed values" do
+    @txn1.update!(tax_category_code: "private")
+    @txn1.lock_attr!(:tax_category_code)
+    @txn2.update!(tax_category_code: "business_stock")
+    action = Rule::Action.new(rule: @transaction_rule,
+      action_type: "set_transaction_tax_category", value: "business_other")
+
+    assert_equal TaxCategory.label("business_other"), action.value_display
+    assert_equal 1, action.apply(@rule_scope)
+
+    assert_equal "private", @txn1.reload.tax_category_code
+    assert_equal "business_stock", @txn2.reload.tax_category_code
+    assert_equal "business_other", @txn3.reload.tax_category_code
+    assert_equal "rule", @txn3.data_enrichments.find_by!(attribute_name: "tax_category_code").source
+  end
+
+  test "set_transaction_tax_category changes a reviewed value only when explicitly reapplied" do
+    @txn1.update!(tax_category_code: "private")
+    @txn1.lock_attr!(:tax_category_code)
+    action = Rule::Action.new(rule: @transaction_rule,
+      action_type: "set_transaction_tax_category", value: "business_other")
+
+    assert_equal 0, action.apply(@rule_scope.where(id: @txn1.id))
+    assert_equal "private", @txn1.reload.tax_category_code
+    assert_equal 1, action.apply(@rule_scope.where(id: @txn1.id), ignore_attribute_locks: true)
+    assert_equal "business_other", @txn1.reload.tax_category_code
+
+    action.value = "not_a_tax_category"
+    assert_equal 0, action.apply(@rule_scope)
+    assert_equal "Tax evidence category no longer available", action.value_display
+  end
+
   test "set_transaction_tags" do
     tag = @family.tags.create!(name: "Rule test tag")
 
