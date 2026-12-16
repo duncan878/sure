@@ -2955,6 +2955,22 @@ class Family::DataImporterTest < ActiveSupport::TestCase
     assert_equal entity.id, action.value
   end
 
+  test "imports tax evidence rule actions by stable category code" do
+    ndjson = build_ndjson([ {
+      type: "Rule", version: 1,
+      data: {
+        name: "Workshop tax evidence", resource_type: "transaction", active: true,
+        conditions: [ { condition_type: "transaction_name", operator: "like", value: "supplier" } ],
+        actions: [ { action_type: "set_transaction_tax_category", value: "business_other" } ]
+      }
+    } ])
+
+    Family::DataImporter.new(@family, ndjson).import!
+
+    action = @family.rules.find_by!(name: "Workshop tax evidence").actions.sole
+    assert_equal "business_other", action.value
+  end
+
   test "rejects a rule with an unknown resource type or action type" do
     [
       [ "account", "exclude_transaction" ],

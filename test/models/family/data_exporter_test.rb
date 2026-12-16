@@ -867,6 +867,15 @@ class Family::DataExporterTest < ActiveSupport::TestCase
     assert_equal({ type: "FinancialEntity", id: entity.id, name: "Workshop" }, operand[:value_ref])
   end
 
+  test "exports tax evidence rule actions with their stable category code" do
+    action = @rule.actions.create!(action_type: "set_transaction_tax_category", value: "business_other")
+
+    operand = @exporter.send(:resolve_action_operand, action)
+
+    assert_equal "business_other", operand[:value]
+    assert_nil operand[:value_ref]
+  end
+
   test "rule operand lookup skips name fallback for stale UUID values" do
     stale_uuid = SecureRandom.uuid
     @exporter.expects(:operand_records_by_name).never
