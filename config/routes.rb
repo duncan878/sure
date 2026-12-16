@@ -492,6 +492,7 @@ Rails.application.routes.draw do
   patch "transactions/:id/property_account", to: "property_allocations#transaction", as: :transaction_property_account
   get "tax_evidence/download", to: "tax_evidence#download", as: :download_tax_evidence
   get "tax_evidence", to: "tax_evidence#index", as: :tax_evidence
+  get "gst_receipt_evidence", to: "gst_receipt_evidence#index", as: :gst_receipt_evidence
   resources :tax_documents, only: %i[index create update] do
     get :download, on: :member
   end

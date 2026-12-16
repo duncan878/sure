@@ -308,6 +308,29 @@ en:
         low_value_pool_review: Depreciating asset or low-value pool review
         capital_cost: Capital asset or cost-base item
         private: Private or non-claimable
+    gst_evidence:
+      title: GST printed on receipts
+      description: Review saved receipt GST amounts by record quarter. Matched receipts use the transaction date; unmatched receipts use the confirmed purchase date. A blank GST amount remains unrecorded; enter zero when the receipt shows none.
+      timing_note: These are evidence totals, not BAS credits or claim amounts. BAS timing depends on your GST accounting basis, payment and invoice records; review eligibility and private use separately.
+      quarter: Record quarter
+      receipt_count: Receipts
+      printed_total: GST printed (AUD)
+      unrecorded_count: GST unrecorded
+      all_quarters: All quarters
+      no_receipts: No receipts match these filters.
+      unrecorded: Not recorded
+      ocr_suggestion: "OCR suggestion: %{amount}"
+      date_unconfirmed: Purchase date to confirm
+      transaction_date: Transaction date
+      purchase_date: Purchase date
+      matched: Matched to transaction
+      unmatched: In receipt inbox
+      quarters:
+        "1": "July–September %{start}"
+        "2": "October–December %{start}"
+        "3": "January–March %{finish}"
+        "4": "April–June %{finish}"
+        unconfirmed: Purchase date to confirm
     tax_evidence:
       title: Tax evidence
       description: Review records collected for the July–June financial year by financial entity and tax evidence category.
