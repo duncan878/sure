@@ -158,6 +158,8 @@ class ReceiptsController < ApplicationController
     redirect_to receipts_return_path, alert: t("sure_family.tax.match_conflict"), status: :see_other
   rescue Receipt::DeductibleUseConflict
     redirect_to receipts_return_path, alert: t("sure_family.receipts.deductible_use_match_conflict"), status: :see_other
+  rescue Receipt::PropertyConflict
+    redirect_to receipts_return_path, alert: t("sure_family.receipts.property_match_conflict"), status: :see_other
   end
 
   def extract

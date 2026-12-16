@@ -12,11 +12,11 @@ class Family::DataExporter
   ].freeze
   ENTITY_TRANSACTIONS_CSV_HEADERS = %w[
     transaction_id entry_id date financial_year_start payment_account payment_account_owner_entity
-    account_default_activity_entity activity_entity activity_entity_source amount currency name category tax_category_code tax_category_label estimated_deductible_use_percent
+    account_default_activity_entity activity_entity activity_entity_source amount currency name category tax_category_code tax_category_label related_property estimated_deductible_use_percent
     tags notes receipt_ids evidence_paths
   ].freeze
   PROPERTY_ALLOCATIONS_CSV_HEADERS = %w[
-    receipt_id purchased_on financial_year_start property_account_id property owner_entity
+    source_type receipt_id purchased_on financial_year_start property_account_id property owner_entity
     ownership_percent recorded_total_aud owner_gross_aud estimated_deductible_use_percent
     owner_recorded_use_aud ownership_split_status linked_transaction_id evidence_path
   ].freeze
@@ -227,6 +227,7 @@ class Family::DataExporter
               transaction.category&.name,
               transaction.tax_category_code,
               TaxCategory.label(transaction.tax_category_code),
+              transaction.property_account&.name,
               transaction.deductible_use_percentage&.to_s("F"),
               transaction.tags.map(&:name).sort.join("; "),
               entry.notes,
@@ -249,6 +250,7 @@ class Family::DataExporter
             split = Receipt::PropertyOwnershipSplit.call(receipt, periods: periods.fetch(receipt.property_account_id, []))
             (split.shares.presence || [ nil ]).each do |share|
               csv << [
+                "receipt",
                 receipt.id,
                 receipt.purchased_on&.iso8601,
                 receipt.financial_year_start,
@@ -263,6 +265,36 @@ class Family::DataExporter
                 split.status,
                 receipt.transaction_id,
                 "evidence/receipts/#{receipt.id}"
+              ]
+            end
+          end
+
+        property_receipt_transactions = @family.receipts.where.not(property_account_id: nil)
+          .where.not(transaction_id: nil)
+          .select(:transaction_id)
+        @family.transactions.where.not(property_account_id: nil).where.not(id: property_receipt_transactions)
+          .includes(:property_account, entry: :account).with_attached_attachments.find_each do |transaction|
+            entry = transaction.entry
+            split = Receipt::PropertyOwnershipSplit.for_transaction(transaction,
+              periods: periods.fetch(transaction.property_account_id, []))
+            (split.shares.presence || [ nil ]).each do |share|
+              csv << [
+                "transaction",
+                nil,
+                entry.date&.iso8601,
+                entry.date && (entry.date.month >= 7 ? entry.date.year : entry.date.year - 1),
+                transaction.property_account_id,
+                transaction.property_account.name,
+                share&.entity&.name,
+                share&.share_percent&.to_s("F"),
+                entry.currency == "AUD" ? entry.amount.abs.to_s("F") : nil,
+                share&.gross_amount_aud&.to_s("F"),
+                transaction.deductible_use_percentage&.to_s("F"),
+                share&.recorded_use_amount_aud&.to_s("F"),
+                split.status,
+                transaction.id,
+                transaction.attachments.sort_by(&:id)
+                  .map { |attachment| "evidence/transaction_attachments/#{attachment.id}" }.join("; ")
               ]
             end
           end

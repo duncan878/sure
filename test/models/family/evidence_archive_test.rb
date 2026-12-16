@@ -20,7 +20,7 @@ class Family::EvidenceArchiveTest < ActiveSupport::TestCase
     Zip::File.open_buffer(Family::DataExporter.new(@source).generate_export) do |zipfile|
       manifest = JSON.parse(zipfile.read(Family::EvidenceArchive::MANIFEST_PATH))
       row = manifest.fetch("tax_documents").sole
-      assert_equal 14, manifest.fetch("version")
+      assert_equal 15, manifest.fetch("version")
       assert_equal document.id, row.fetch("id")
       assert_equal [ review_tag.id ], row.fetch("tag_ids")
       assert_equal "income statement bytes", zipfile.read("evidence/tax_documents/#{document.id}")
@@ -89,7 +89,7 @@ class Family::EvidenceArchiveTest < ActiveSupport::TestCase
 
     Zip::File.open_buffer(export) do |zipfile|
       manifest = JSON.parse(zipfile.read(Family::EvidenceArchive::MANIFEST_PATH))
-      assert_equal 14, manifest.fetch("version")
+      assert_equal 15, manifest.fetch("version")
       assert_equal @source.id, manifest.fetch("source_family_id")
       assert_equal [ receipt.id ], manifest.fetch("receipts").map { |row| row.fetch("id") }
       assert_equal "42.35", manifest.fetch("receipts").first.fetch("recorded_amount")
@@ -234,6 +234,39 @@ class Family::EvidenceArchiveTest < ActiveSupport::TestCase
 
       again = Family::EvidenceArchive.new(@target).import_from(zipfile, user: @target_user, import_session: session)
       assert_equal 1, again[:ownership_periods_existing]
+    end
+  end
+
+  test "direct transaction property survives an archive round trip with account and transaction mappings" do
+    source_property = accounts(:property)
+    source_transaction = transactions(:one)
+    source_transaction.update!(property_account: source_property)
+    target_property = @target.accounts.create!(name: "Restored property", accountable: Property.new,
+      balance: 0, currency: "AUD")
+    target_payment = @target.accounts.create!(name: "Restored payment account", accountable: Depository.new,
+      balance: 0, currency: "AUD")
+    target_transaction = target_payment.entries.create!(name: "Purchase", date: Date.new(2026, 8, 1),
+      amount: 25, currency: "AUD", entryable: Transaction.new).transaction
+    session = @target.import_sessions.create!(import_type: "SureImport", status: :complete)
+    session.source_mappings.create!(family: @target, source_type: "Account", source_id: source_property.id,
+      target: target_property)
+    session.source_mappings.create!(family: @target, source_type: "Transaction", source_id: source_transaction.id,
+      target: target_transaction)
+
+    Zip::File.open_buffer(Family::DataExporter.new(@source).generate_export) do |zipfile|
+      manifest = JSON.parse(zipfile.read(Family::EvidenceArchive::MANIFEST_PATH))
+      assert_equal [ { "transaction_id" => source_transaction.id,
+        "property_account_id" => source_property.id } ], manifest.fetch("transaction_property_assignments")
+
+      result = Family::EvidenceArchive.new(@target).import_from(zipfile, user: @target_user,
+        import_session: session)
+      assert_equal 1, result[:transaction_properties_applied]
+      assert_equal target_property, target_transaction.reload.property_account
+
+      again = Family::EvidenceArchive.new(@target).import_from(zipfile, user: @target_user,
+        import_session: session)
+      assert_equal 0, again[:transaction_properties_applied]
+      assert_equal target_property, target_transaction.reload.property_account
     end
   end
 
@@ -424,7 +457,7 @@ class Family::EvidenceArchiveTest < ActiveSupport::TestCase
 
     Zip::File.open_buffer(Family::DataExporter.new(@source).generate_export) do |zipfile|
       manifest = JSON.parse(zipfile.read(Family::EvidenceArchive::MANIFEST_PATH))
-      assert_equal 14, manifest.fetch("version")
+      assert_equal 15, manifest.fetch("version")
       assert_equal "original invoice bytes", zipfile.read("evidence/transaction_attachments/#{source_attachment_id}")
 
       result = Family::EvidenceArchive.new(@target).import_from(zipfile, user: @target_user, import_session: session)

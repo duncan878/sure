@@ -8,16 +8,18 @@ categories, notes, dates and source links.
 The ZIP also includes `receipts.csv`, `entity_transactions.csv` and
 `property_allocations.csv` for review.
 `entity_transactions.csv` shows payment account ownership, activity entity,
-July–June financial year and paths to original evidence. Sure's
+related property, July–June financial year and paths to original evidence. Sure's
 `transactions.csv` remains in its importable format. For receipts without a
 confirmed purchase date, the exported financial year follows the suggested
 date or the upload date in the family's
 time zone; the suggested date still needs review.
 `property_allocations.csv` lists each linked property's dated legal ownership
-share, gross receipt amount and amount at the recorded use percentage. Blank
+share, gross receipt or direct transaction amount and amount at the recorded use percentage. A directly linked transaction without a property receipt is marked as a transaction row, with any supporting attachment paths. Blank
 owner amounts and the split status show where dates, ownership shares or AUD
 totals still need review. These are evidence calculations, not tax claims. Each row
-links to the original receipt in the same ZIP.
+links to any original receipt or attachment in the same ZIP.
+The evidence manifest also retains direct transaction-to-property links so a
+later import can reconnect them after account and transaction IDs change.
 Keep the ZIP private because it contains financial data and documents.
 
 To move records between isolated installations:

@@ -5,6 +5,7 @@ class Receipt < ApplicationRecord
   class CategoryConflict < StandardError; end
   class TaxCategoryConflict < StandardError; end
   class DeductibleUseConflict < StandardError; end
+  class PropertyConflict < StandardError; end
 
   MAX_FILE_SIZE = 10.megabytes
   ALLOWED_CONTENT_TYPES = Transaction::ALLOWED_CONTENT_TYPES
@@ -222,6 +223,9 @@ class Receipt < ApplicationRecord
           deductible_use_percentage != transaction.deductible_use_percentage
         raise DeductibleUseConflict
       end
+      if property_account_id && transaction.property_account_id && property_account_id != transaction.property_account_id
+        raise PropertyConflict
+      end
 
       if financial_entity && !transaction.financial_entity
         transaction.update!(financial_entity: financial_entity)
@@ -239,7 +243,8 @@ class Receipt < ApplicationRecord
         transaction.lock_attr!(:tag_ids)
         transaction.entry.mark_user_modified!
       end
-      update!(matched_transaction: transaction)
+      update!(matched_transaction: transaction,
+        property_account: property_account || transaction.property_account)
     end
   end
 
@@ -292,6 +297,8 @@ class Receipt < ApplicationRecord
       return unless matched_transaction
 
       errors.add(:matched_transaction, :invalid) if matched_transaction.entry&.account&.family_id != family_id
+      errors.add(:property_account, :invalid) if property_account_id && matched_transaction.property_account_id &&
+        property_account_id != matched_transaction.property_account_id
     end
 
     def tags_belong_to_family

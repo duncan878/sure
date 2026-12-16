@@ -1,4 +1,16 @@
 class Receipt::PropertyOwnershipSplit
+  TransactionInput = Data.define(:family_id, :property_account_id, :purchased_on,
+    :recorded_amount, :amount_currency, :activity_deductible_use_percentage)
+
+  def self.for_transaction(transaction, periods:)
+    entry = transaction.entry
+    input = TransactionInput.new(family_id: entry.account.family_id,
+      property_account_id: transaction.property_account_id, purchased_on: entry.date,
+      recorded_amount: entry.amount.abs, amount_currency: entry.currency,
+      activity_deductible_use_percentage: transaction.deductible_use_percentage)
+    call(input, periods:)
+  end
+
   Share = Data.define(:entity, :period, :share_bps, :gross_amount_aud, :recorded_use_amount_aud) do
     def share_percent
       BigDecimal(share_bps.to_s) / 100

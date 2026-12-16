@@ -374,6 +374,31 @@ class Family::DataExporterTest < ActiveSupport::TestCase
     end
   end
 
+  test "exports a receiptless property transaction without changing payment ownership" do
+    property = accounts(:property)
+    owner = @family.financial_entities.create!(name: "Legal owner", kind: "personal")
+    @family.property_ownership_periods.create!(property_account: property, financial_entity: owner,
+      share_bps: 10_000, start_on: Date.new(2026, 7, 1))
+    transaction = transactions(:one)
+    payment_account = transaction.entry.account
+    transaction.entry.update!(date: Date.new(2026, 8, 1), amount: BigDecimal("10.01"), currency: "AUD")
+    transaction.update!(property_account: property, tax_category_code: "rental_repairs")
+
+    Zip::File.open_buffer(@exporter.generate_export) do |zip|
+      row = CSV.parse(zip.read("property_allocations.csv"), headers: true)
+        .find { |item| item["linked_transaction_id"] == transaction.id }
+      entity_row = CSV.parse(zip.read("entity_transactions.csv"), headers: true)
+        .find { |item| item["transaction_id"] == transaction.id }
+
+      assert_equal "transaction", row.fetch("source_type")
+      assert_equal "Legal owner", row.fetch("owner_entity")
+      assert_equal "10.01", row.fetch("owner_gross_aud")
+      assert_equal "", row.fetch("receipt_id")
+      assert_equal property.name, entity_row.fetch("related_property")
+      assert_equal payment_account.name, entity_row.fetch("payment_account")
+    end
+  end
+
   test "exports merchants in CSV format scoped to the family" do
     merchant = @family.merchants.create!(name: "Coffee Shop", website_url: "https://coffeeshop.com")
     other_merchant = @other_family.merchants.create!(name: "Other Family Store")

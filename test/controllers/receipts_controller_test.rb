@@ -65,6 +65,29 @@ class ReceiptsControllerTest < ActionDispatch::IntegrationTest
     assert_select "#unmatched-receipts article", count: 0
   end
 
+  test "matching a receipt retains the transaction property and rejects a different property" do
+    transaction = transactions(:one)
+    property = accounts(:property)
+    transaction.update!(property_account: property)
+    receipt = @user.family.receipts.create!(user: @user, name: "House purchase",
+      file: fixture_file_upload("profile_image.png", "image/png"))
+
+    patch receipt_path(receipt), params: { transaction_id: transaction.id }
+    assert_response :see_other
+    assert_equal transaction, receipt.reload.matched_transaction
+    assert_equal property, receipt.property_account
+
+    other_property = @user.family.accounts.create!(owner: @user, name: "Other house",
+      balance: 0, currency: "AUD", accountable: Property.new)
+    conflicting = @user.family.receipts.create!(user: @user, name: "Other purchase", property_account: other_property,
+      file: fixture_file_upload("profile_image.png", "image/png"))
+    patch receipt_path(conflicting), params: { transaction_id: transaction.id }
+    assert_response :see_other
+    assert_nil conflicting.reload.matched_transaction
+    assert_equal other_property, conflicting.property_account
+    assert_equal property, transaction.reload.property_account
+  end
+
   test "shows a gross ownership reference only for confirmed receipt facts" do
     property = accounts(:property)
     alex = @user.family.financial_entities.create!(name: "Alex", kind: "personal")

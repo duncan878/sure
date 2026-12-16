@@ -40,6 +40,42 @@ class Family::PropertyEvidenceReportTest < ActiveSupport::TestCase
     assert_equal 2, alex_only.visible_records.size
   end
 
+  test "splits a property transaction without a receipt and flags missing supporting evidence" do
+    transaction = transactions(:one)
+    transaction.entry.update!(date: Date.new(2026, 8, 11), amount: BigDecimal("10.01"), currency: "AUD")
+    transaction.update!(property_account: @property, tax_category_code: "rental_repairs",
+      deductible_use_percentage: 50)
+
+    report = build_report
+    assert_equal [ transaction ], report.visible_transaction_records.map(&:transaction)
+    assert_equal :missing_evidence, report.visible_transaction_records.sole.status
+    assert_equal 1, report.review_count
+    alex = report.owner_rows.find { |row| row.owner == @alex }
+    sam = report.owner_rows.find { |row| row.owner == @sam }
+    assert_equal BigDecimal("6.01"), alex.transaction_aud
+    assert_equal BigDecimal("4.00"), sam.transaction_aud
+    assert_equal BigDecimal("3.01"), alex.recorded_use_aud
+    assert_equal BigDecimal("2.00"), sam.recorded_use_aud
+    assert_equal 1, alex.transaction_count
+    assert_equal 0, alex.receipt_count
+
+    create_receipt(name: "House supplies", amount: BigDecimal("10.01"), transaction:)
+    with_receipt = build_report
+    assert_empty with_receipt.visible_transaction_records
+    assert_equal BigDecimal("6.01"), with_receipt.owner_rows.find { |row| row.owner == @alex }.matched_aud
+  end
+
+  test "does not put an excluded transaction in owner reference totals" do
+    transaction = transactions(:one)
+    transaction.entry.update!(date: Date.new(2026, 8, 11), amount: 25, currency: "AUD", excluded: true)
+    transaction.update!(property_account: @property)
+
+    report = build_report
+    assert_equal :not_property_activity, report.visible_transaction_records.sole.status
+    assert_empty report.owner_rows
+    assert_equal 1, report.review_count
+  end
+
   test "keeps an unrecorded use percentage distinct from zero percent" do
     create_receipt(name: "Use pending", amount: 10)
     zero_use = create_receipt(name: "Private use", amount: 10)

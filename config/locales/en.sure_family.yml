@@ -88,12 +88,18 @@ en:
       confirm_remove: Remove this ownership record?
       saved: Property ownership saved.
       removed: Property ownership record removed.
+      transaction_title: Property this transaction is for
+      transaction_property: Related property
+      no_property: No property selected
+      transaction_help: Choose the property this transaction relates to, even when it uses another payment account. Dated ownership shares and recorded use are shown separately for review.
+      transaction_saved: Transaction property saved.
     receipts:
       title: Receipt inbox
       mark_receipt_reviewed: Mark receipt reviewed
       reopen_receipt_review: Review receipt again
       tax_review_reviewed: Receipt marked reviewed.
       tax_review_review: Receipt returned to the review queue.
+      property_match_conflict: This receipt and transaction point to different properties. Review them before matching.
       show_all: Show all receipts
       description: Photograph or upload a receipt now. Confirmed details can match a transaction automatically; others stay in the inbox.
       capture: Capture receipt
@@ -346,17 +352,19 @@ en:
       no_transactions: No transactions match these filters.
       no_receipts: No unmatched receipts match these filters.
       property_title: Property ownership reference
-      property_note: "Gross shares from linked property receipts require a confirmed date, AUD amount, complete dated ownership and, when matched, one matching AUD expense transaction. Recorded-use allocations apportion the percentage entered by legal ownership; receipts without a percentage are marked. These figures are separate from the totals above and are not tax claims. Confirm rental use, GST treatment and whether a cost is capital."
+      property_note: "Gross shares from linked property receipts and directly linked transactions use dated legal ownership. A transaction with a property receipt appears through the receipt once. Records without a use percentage or supporting file are marked for review. These figures are separate from the totals above and are not tax claims. Confirm rental use, GST treatment and whether a cost is capital."
       property_review_count:
-        one: "1 linked property receipt needs review before its owner share can enter these reference totals."
-        other: "%{count} linked property receipts need review before their owner shares can enter these reference totals."
+        one: "1 property record needs review; an allocation may still be shown without a supporting file."
+        other: "%{count} property records need review; allocations may still be shown without supporting files."
       owner: Legal owner
       matched_receipts: Matched receipt evidence
+      direct_property_transactions: Transactions linked to a property without a property receipt
       recorded_use_allocation: Recorded-use allocation
       use_unrecorded_count:
-        one: "1 receipt without a use percentage"
-        other: "%{count} receipts without a use percentage"
+        one: "1 record without a use percentage"
+        other: "%{count} records without a use percentage"
       receipt_count: Receipts
+      transaction_count: Direct transactions
       property_records: Linked property receipts
       no_property_receipts: No linked property receipts match these filters.
       ownership_shares: Gross owner shares
@@ -376,6 +384,8 @@ en:
         duplicate_file: Duplicate receipt file needs review
         multiple_matched_receipts: Multiple receipts matched to one transaction
         matched_amount_unconfirmed: Matched expense amount or access needs review
+        missing_evidence: Add a receipt or supporting attachment
+        not_property_activity: Excluded or transfer transaction; review before allocating
     tax_documents:
       title: Tax documents
       description: Keep income statements, trust papers and other tax evidence with the financial year they relate to. Only you can open your uploads.

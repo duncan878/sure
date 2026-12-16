@@ -181,6 +181,26 @@ class TaxEvidenceControllerTest < ActionDispatch::IntegrationTest
     assert_select "article#receipt-#{receipt.id}", text: /At recorded use: AUD \$10\.00/
   end
 
+  test "shows a directly linked property transaction for its legal owner" do
+    property = accounts(:property)
+    owner = @user.family.financial_entities.create!(name: "House owner", kind: "personal")
+    @user.family.property_ownership_periods.create!(property_account: property, financial_entity: owner,
+      share_bps: 10_000, start_on: Date.new(2026, 7, 1))
+    transaction = transactions(:one)
+    transaction.entry.update!(date: Date.new(2026, 8, 12), amount: 25, currency: "AUD")
+    transaction.update!(property_account: property, tax_category_code: "rental_repairs",
+      deductible_use_percentage: 40)
+
+    get tax_evidence_path(financial_year: 2026, financial_entity_id: owner.id)
+
+    assert_response :success
+    assert_select "h3", text: /Transactions linked to a property without a property receipt/
+    assert_select "a[href='#{transaction_path(transaction.entry)}']", text: transaction.entry.name
+    assert_select "li", text: /House owner: 100% · [A-Z]*\$25\.00/
+    assert_select "li", text: /At recorded use: [A-Z]*\$10\.00/
+    assert_select "td", text: /Add a receipt or supporting attachment/
+  end
+
   test "links sole trader activity only from its individual tax evidence view" do
     owner = @user.family.financial_entities.create!(name: "Individual", kind: "personal")
     other_person = @user.family.financial_entities.create!(name: "Other individual", kind: "personal")
