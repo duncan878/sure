@@ -18,6 +18,7 @@ class Family::TaxEvidencePackageTest < ActiveSupport::TestCase
     @transaction.attachments.attach(io: StringIO.new("invoice bytes"), filename: "invoice.pdf",
       content_type: "application/pdf")
     receipt = create_receipt(name: "=SUM(1,1)", date: Date.new(2026, 8, 11), bytes: "receipt bytes")
+    receipt.update!(supplier_abn: "51 824 753 556")
     receipt.tags << review
     document = create_document(@user, name: "Workshop statement", bytes: "statement bytes")
     document.tags << review
@@ -37,6 +38,7 @@ class Family::TaxEvidencePackageTest < ActiveSupport::TestCase
       assert_equal "Personal payer", transactions.first.fetch("payment_account_owner_entity")
       assert_equal [ receipt.id ], receipts.map { |row| row.fetch("receipt_id") }
       assert_equal "'=SUM(1,1)", receipts.first.fetch("name")
+      assert_equal "51824753556", receipts.first.fetch("supplier_abn")
       assert_equal "receipt bytes", zipfile.read(receipts.first.fetch("evidence_path"))
       assert_equal Digest::SHA256.hexdigest("receipt bytes"), receipts.first.fetch("sha256")
       assert_equal [ document.id ], documents.map { |row| row.fetch("document_id") }

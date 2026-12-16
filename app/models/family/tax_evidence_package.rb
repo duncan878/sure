@@ -141,7 +141,7 @@ class Family::TaxEvidencePackage
     def receipts_csv(receipts, files)
       csv(%w[receipt_id linked_transaction_id purchased_on suggested_purchased_on activity_entity
              payment_account payment_account_owner_entity name category tax_category_code tax_category_label
-             recorded_total currency gst_printed_aud estimated_deductible_use_percent property
+             recorded_total currency gst_printed_aud supplier_abn estimated_deductible_use_percent property
              tags notes filename byte_size sha256 evidence_path]) do |write|
         receipts.each do |receipt|
           transaction = receipt.matched_transaction
@@ -152,7 +152,7 @@ class Family::TaxEvidencePackage
             account&.name, account&.owner_financial_entity&.name, receipt.name,
             receipt.activity_category&.name, receipt.activity_tax_category_code,
             TaxCategory.label(receipt.activity_tax_category_code), receipt.recorded_amount&.to_s("F"),
-            receipt.amount_currency, receipt.gst_shown_amount_aud&.to_s("F"),
+            receipt.amount_currency, receipt.gst_shown_amount_aud&.to_s("F"), receipt.supplier_abn,
             receipt.activity_deductible_use_percentage&.to_s("F"), receipt.property_account&.name,
             receipt.tags.map(&:name).sort.join("; "), receipt.notes, file.fetch(:filename),
             file.fetch(:byte_size), file.fetch(:sha256), file.fetch(:path) ])
