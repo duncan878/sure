@@ -27,17 +27,21 @@ class Family::TaxEvidencePackage
   end
 
   def generate
+    business_reports = linked_business_reports
+    included_reports = [ report ] + business_reports
     property_report = Family::PropertyEvidenceReport.new(family: report.family, user: report.user,
       start_year: report.start_year, entity: report.entity, code:, tag: report.tag)
     property_records = property_report.visible_records
     property_transaction_records = property_report.visible_transaction_records
-    transaction_ids = report.filtered_transactions(code).pluck(:id) |
+    transaction_ids = included_reports.flat_map { |source| source.filtered_transactions(code).pluck(:id) } |
       property_transaction_records.map { |record| record.transaction.id }
     transactions = report.family.transactions.where(id: transaction_ids)
       .includes(:category, :tags, entry: { account: [ :financial_entity, :owner_financial_entity ] })
       .with_attached_attachments.to_a
-    unmatched_receipts = report.filtered_unmatched_receipts(code).includes(:tags, :category, :property_account,
-      matched_transaction: { entry: :account }).to_a
+    unmatched_receipts = included_reports.flat_map do |source|
+      source.filtered_unmatched_receipts(code).includes(:tags, :category, :property_account,
+        matched_transaction: { entry: :account }).to_a
+    end.uniq(&:id)
     matched_receipts = report.family.receipts.visible_to(report.user)
       .where(transaction_id: transactions.map(&:id))
       .includes(:tags, :category, :property_account, :financial_entity,
@@ -45,8 +49,9 @@ class Family::TaxEvidencePackage
         file_attachment: :blob).to_a
     receipts = (unmatched_receipts + matched_receipts + property_records.map(&:receipt))
       .uniq(&:id).sort_by { |receipt| [ receipt.financial_year_date, receipt.id ] }
-    documents = selected_documents.includes(:tags, :financial_entity, file_attachment: :blob)
-      .order(:id).to_a
+    documents = included_reports.flat_map do |source|
+      selected_documents(source).includes(:tags, :financial_entity, file_attachment: :blob).order(:id).to_a
+    end.uniq(&:id).sort_by(&:id)
     attachments = transactions.flat_map do |transaction|
       transaction.attachments.map { |attachment| [ transaction, attachment ] }
     end
@@ -55,7 +60,8 @@ class Family::TaxEvidencePackage
 
     Zip::OutputStream.write_buffer do |zipfile|
       add_text(zipfile, "README.txt", I18n.t("sure_family.tax_evidence.package_readme",
-        start: report.start_year, finish: report.start_year + 1))
+        start: report.start_year, finish: report.start_year + 1) +
+        (business_reports.any? ? I18n.t("sure_family.tax_evidence.package_linked_businesses_readme") : ""))
 
       receipt_files = receipts.to_h do |receipt|
         [ receipt.id, add_file(zipfile, "receipts", receipt.id, receipt.file) ]
@@ -73,13 +79,31 @@ class Family::TaxEvidencePackage
       add_text(zipfile, "transaction_attachments.csv", attachments_csv(attachments, attachment_files))
       add_text(zipfile, "property_ownership.csv",
         property_csv(property_records, property_transaction_records, receipt_files, attachment_files))
+      add_text(zipfile, "linked_sole_trader_businesses.csv", linked_businesses_csv(business_reports)) if business_reports.any?
     end
   end
 
   private
 
-    def selected_documents
-      scope = report.documents
+    def linked_business_reports
+      return [] unless report.entity&.kind == "personal" && code.blank? && report.tag.nil?
+
+      report.entity.sole_trader_businesses.order(:name).map do |business|
+        Family::TaxEvidenceReport.new(family: report.family, user: report.user,
+          start_year: report.start_year, entity: business)
+      end
+    end
+
+    def linked_businesses_csv(business_reports)
+      csv(%w[individual_entity_id individual_entity_name business_entity_id business_entity_name]) do |write|
+        business_reports.each do |business_report|
+          write.call([ report.entity.id, report.entity.name, business_report.entity.id, business_report.entity.name ])
+        end
+      end
+    end
+
+    def selected_documents(source_report)
+      scope = source_report.documents
       return scope unless code.present?
 
       scope.where(tax_category_code: code == "unclassified" ? nil : code)

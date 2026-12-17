@@ -50,6 +50,48 @@ class Family::TaxEvidencePackageTest < ActiveSupport::TestCase
     end
   end
 
+  test "full individual package includes linked sole trader evidence but filtered package stays individual" do
+    individual = @family.financial_entities.create!(name: "Alex", kind: "personal")
+    @entity.update!(sole_trader_tax_owner: individual)
+    unrelated_business = @family.financial_entities.create!(name: "Unrelated business", kind: "business")
+    business_receipt = create_receipt(name: "Workshop supplies", date: Date.new(2026, 8, 11), bytes: "business receipt")
+    personal_receipt = create_receipt(name: "Personal evidence", date: Date.new(2026, 8, 12), bytes: "personal receipt")
+    personal_receipt.update!(financial_entity: individual, tax_category_code: nil)
+    unrelated_receipt = create_receipt(name: "Other activity", date: Date.new(2026, 8, 13), bytes: "other receipt")
+    unrelated_receipt.update!(financial_entity: unrelated_business)
+    business_document = create_document(@user, name: "Business statement", bytes: "business document")
+    private_document = create_document(users(:family_member), name: "Private statement", bytes: "private document")
+    @transaction.attachments.attach(io: StringIO.new("business invoice"), filename: "invoice.pdf",
+      content_type: "application/pdf")
+
+    report = Family::TaxEvidenceReport.new(family: @family, user: @user, start_year: 2026, entity: individual)
+    Zip::File.open_buffer(Family::TaxEvidencePackage.new(report:).generate) do |zipfile|
+      transactions = CSV.parse(zipfile.read("transactions.csv"), headers: true)
+      receipts = CSV.parse(zipfile.read("receipts.csv"), headers: true)
+      documents = CSV.parse(zipfile.read("tax_documents.csv"), headers: true)
+      attachments = CSV.parse(zipfile.read("transaction_attachments.csv"), headers: true)
+      links = CSV.parse(zipfile.read("linked_sole_trader_businesses.csv"), headers: true)
+
+      assert_equal [ @transaction.id ], transactions.map { |row| row.fetch("transaction_id") }
+      assert_equal @entity.name, transactions.first.fetch("activity_entity")
+      assert_equal [ business_receipt.id, personal_receipt.id ].sort, receipts.map { |row| row.fetch("receipt_id") }.sort
+      assert_equal "business receipt", zipfile.read(receipts.find { |row| row["receipt_id"] == business_receipt.id }.fetch("evidence_path"))
+      assert_equal [ business_document.id ], documents.map { |row| row.fetch("document_id") }
+      assert_equal "business document", zipfile.read(documents.first.fetch("evidence_path"))
+      assert_nil zipfile.find_entry("evidence/tax_documents/#{private_document.id}.pdf")
+      assert_equal "business invoice", zipfile.read(attachments.first.fetch("evidence_path"))
+      assert_equal [ individual.id, individual.name, @entity.id, @entity.name ], links.first.fields
+      assert_equal 1, links.length
+      assert_not_includes receipts.map { |row| row.fetch("receipt_id") }, unrelated_receipt.id
+      assert_match(/not taxable profit/, zipfile.read("README.txt"))
+    end
+
+    Zip::File.open_buffer(Family::TaxEvidencePackage.new(report:, code: "business_other").generate) do |zipfile|
+      assert_empty CSV.parse(zipfile.read("transactions.csv"), headers: true)
+      assert_nil zipfile.find_entry("linked_sole_trader_businesses.csv")
+    end
+  end
+
   test "includes property evidence for a legal owner even when activity has no entity" do
     owner = @family.financial_entities.create!(name: "Property owner", kind: "personal")
     property = accounts(:property)
