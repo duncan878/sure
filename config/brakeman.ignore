@@ -3,6 +3,27 @@
     {
       "warning_type": "Redirect",
       "warning_code": 18,
+      "fingerprint": "1890156bbf8228b1b4a80ec41dab795cef176467f2a41347252d22f18fd0a0d0",
+      "check_name": "Redirect",
+      "message": "Possible unprotected redirect",
+      "file": "app/controllers/gmail_receipt_connections_controller.rb",
+      "line": 9,
+      "link": "https://brakemanscanner.org/docs/warning_types/redirect/",
+      "code": "redirect_to(GmailReceiptClient.authorization_url(SecureRandom.urlsafe_base64(32)), :allow_other_host => true)",
+      "render_path": null,
+      "location": {
+        "type": "method",
+        "class": "GmailReceiptConnectionsController",
+        "method": "create"
+      },
+      "user_input": "GmailReceiptClient.authorization_url(SecureRandom.urlsafe_base64(32))",
+      "confidence": "Weak",
+      "cwe_id": [601],
+      "note": "Intentional OAuth redirect. GmailReceiptClient.authorization_url always starts with the fixed https://accounts.google.com/o/oauth2/v2/auth endpoint; client ID, configured callback URI, read-only scope and random state are query values. Request parameters cannot choose the redirect host."
+    },
+    {
+      "warning_type": "Redirect",
+      "warning_code": 18,
       "fingerprint": "6d0cf62d5751106cd05dd3b4622beacaba9bdf91aaf798c2003a2a65e6bb903c",
       "check_name": "Redirect",
       "message": "Possible unprotected redirect",
