@@ -40,6 +40,8 @@ class GmailReceiptClient
 
       response
     end
+  rescue Timeout::Error, Net::HTTPBadResponse, SocketError, EOFError, IOError, SystemCallError, OpenSSL::SSL::SSLError
+    raise Error, "Gmail network request failed"
   end
 
   def initialize(connection: nil, access_token: nil)
