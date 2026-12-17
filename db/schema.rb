@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_17_020000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_17_030000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pgcrypto"
@@ -1129,6 +1129,19 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_17_020000) do
     t.index ["status"], name: "index_fio_items_on_status"
   end
 
+  create_table "gmail_receipt_connections", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
+    t.uuid "family_id", null: false
+    t.uuid "user_id", null: false
+    t.string "mailbox_email", null: false
+    t.text "refresh_token", null: false
+    t.datetime "last_synced_at"
+    t.string "last_error_code"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["family_id"], name: "index_gmail_receipt_connections_on_family_id"
+    t.index ["user_id"], name: "index_gmail_receipt_connections_on_user_id", unique: true
+  end
+
   create_table "goal_accounts", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
     t.uuid "account_id", null: false
     t.decimal "allocated_amount", precision: 19, scale: 4
@@ -2161,8 +2174,10 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_17_020000) do
     t.string "tax_category_code"
     t.string "supplier_abn"
     t.string "suggested_supplier_abn"
+    t.string "source_key"
     t.index ["category_id"], name: "index_receipts_on_category_id"
     t.index ["family_id", "created_at"], name: "index_receipts_on_family_id_and_created_at"
+    t.index ["family_id", "source_key"], name: "index_receipts_on_family_and_source_key", unique: true, where: "(source_key IS NOT NULL)"
     t.index ["family_id", "tax_category_code"], name: "index_receipts_on_family_id_and_tax_category_code"
     t.index ["family_id", "transaction_id"], name: "index_receipts_on_family_id_and_transaction_id"
     t.index ["family_id"], name: "index_receipts_on_family_id"
@@ -3352,6 +3367,8 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_17_020000) do
   add_foreign_key "financial_entities", "financial_entities", column: ["sole_trader_tax_owner_id", "family_id"], primary_key: ["id", "family_id"], name: "fk_financial_entities_sole_trader_tax_owner"
   add_foreign_key "fio_accounts", "fio_items"
   add_foreign_key "fio_items", "families"
+  add_foreign_key "gmail_receipt_connections", "families"
+  add_foreign_key "gmail_receipt_connections", "users"
   add_foreign_key "goal_accounts", "accounts", on_delete: :restrict
   add_foreign_key "goal_accounts", "goals", on_delete: :cascade
   add_foreign_key "goal_pledges", "accounts", on_delete: :restrict

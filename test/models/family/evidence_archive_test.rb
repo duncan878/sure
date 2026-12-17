@@ -20,7 +20,7 @@ class Family::EvidenceArchiveTest < ActiveSupport::TestCase
     Zip::File.open_buffer(Family::DataExporter.new(@source).generate_export) do |zipfile|
       manifest = JSON.parse(zipfile.read(Family::EvidenceArchive::MANIFEST_PATH))
       row = manifest.fetch("tax_documents").sole
-      assert_equal 16, manifest.fetch("version")
+      assert_equal 17, manifest.fetch("version")
       assert_equal document.id, row.fetch("id")
       assert_equal [ review_tag.id ], row.fetch("tag_ids")
       assert_equal "income statement bytes", zipfile.read("evidence/tax_documents/#{document.id}")
@@ -82,7 +82,7 @@ class Family::EvidenceArchiveTest < ActiveSupport::TestCase
     receipt.update!(category: categories(:food_and_drink), recorded_amount: BigDecimal("42.35"), amount_currency: "AUD",
                     gst_shown_amount_aud: BigDecimal("3.85"), deductible_use_percentage: BigDecimal("75"),
                     property_account: accounts(:property), tax_category_code: "business_repairs",
-                    supplier_abn: "51 824 753 556")
+                    supplier_abn: "51 824 753 556", source_key: "gmail:#{'a' * 64}")
     receipt.tags << tags(:one)
     original_created_at = receipt.created_at
 
@@ -90,13 +90,14 @@ class Family::EvidenceArchiveTest < ActiveSupport::TestCase
 
     Zip::File.open_buffer(export) do |zipfile|
       manifest = JSON.parse(zipfile.read(Family::EvidenceArchive::MANIFEST_PATH))
-      assert_equal 16, manifest.fetch("version")
+      assert_equal 17, manifest.fetch("version")
       assert_equal @source.id, manifest.fetch("source_family_id")
       assert_equal [ receipt.id ], manifest.fetch("receipts").map { |row| row.fetch("id") }
       assert_equal "42.35", manifest.fetch("receipts").first.fetch("recorded_amount")
       assert_equal "AUD", manifest.fetch("receipts").first.fetch("amount_currency")
       assert_equal "3.85", manifest.fetch("receipts").first.fetch("gst_shown_amount_aud")
       assert_equal "51824753556", manifest.fetch("receipts").first.fetch("supplier_abn")
+      assert_equal "gmail:#{'a' * 64}", manifest.fetch("receipts").first.fetch("source_key")
       assert_equal "75.0", manifest.fetch("receipts").first.fetch("deductible_use_percentage")
       assert_equal "Food & Drink", manifest.fetch("receipts").first.fetch("category_name")
       assert_equal "business_repairs", manifest.fetch("receipts").first.fetch("tax_category_code")
@@ -460,7 +461,7 @@ class Family::EvidenceArchiveTest < ActiveSupport::TestCase
 
     Zip::File.open_buffer(Family::DataExporter.new(@source).generate_export) do |zipfile|
       manifest = JSON.parse(zipfile.read(Family::EvidenceArchive::MANIFEST_PATH))
-      assert_equal 16, manifest.fetch("version")
+      assert_equal 17, manifest.fetch("version")
       assert_equal "original invoice bytes", zipfile.read("evidence/transaction_attachments/#{source_attachment_id}")
 
       result = Family::EvidenceArchive.new(@target).import_from(zipfile, user: @target_user, import_session: session)
