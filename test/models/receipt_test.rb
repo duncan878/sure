@@ -109,4 +109,31 @@ class ReceiptTest < ActiveSupport::TestCase
     receipt.deductible_use_percentage = 0
     assert receipt.valid?
   end
+
+  test "a confirmed supplier ABN is normalized and checked without recording a GST claim" do
+    user = users(:family_admin)
+    receipt = user.family.receipts.new(user:, name: "Tax invoice", supplier_abn: "51 824 753 556")
+    receipt.file.attach(io: StringIO.new("receipt bytes"), filename: "receipt.png", content_type: "image/png")
+
+    assert receipt.valid?
+    assert_equal "51824753556", receipt.supplier_abn
+    receipt.supplier_abn = "51 824 753 557"
+    assert_not receipt.valid?
+    assert receipt.errors[:supplier_abn].present?
+
+    receipt.supplier_abn = ""
+    assert receipt.valid?
+    assert_nil receipt.supplier_abn
+  end
+
+  test "accepting OCR suggestions keeps a manually confirmed supplier ABN" do
+    user = users(:family_admin)
+    receipt = user.family.receipts.new(user:, name: "receipt.png", supplier_abn: "51 824 753 556",
+      suggested_supplier_abn: "53004085616")
+    receipt.file.attach(io: StringIO.new("receipt bytes"), filename: "receipt.png", content_type: "image/png")
+    receipt.save!
+
+    assert receipt.accept_extraction_suggestions
+    assert_equal "51824753556", receipt.reload.supplier_abn
+  end
 end

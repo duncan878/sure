@@ -29,6 +29,7 @@
       <div class="space-y-3">
         <%= render DS::Button.new(text: t("sure_family.receipts.take_photo_in_app"), type: :button,
           data: { action: "receipt-camera#start" }) %>
+        <p class="text-sm text-secondary"><%= t("sure_family.receipts.photo_quality_hint") %></p>
         <div data-receipt-camera-target="panel" hidden class="space-y-2">
           <video data-receipt-camera-target="video" autoplay playsinline muted class="w-full max-h-96 rounded-lg bg-container-inset object-contain"></video>
           <div data-receipt-camera-target="cameraChoice" hidden>

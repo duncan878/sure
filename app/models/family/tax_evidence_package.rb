@@ -27,17 +27,21 @@ class Family::TaxEvidencePackage
   end
 
   def generate
+    business_reports = linked_business_reports
+    included_reports = [ report ] + business_reports
     property_report = Family::PropertyEvidenceReport.new(family: report.family, user: report.user,
       start_year: report.start_year, entity: report.entity, code:, tag: report.tag)
     property_records = property_report.visible_records
     property_transaction_records = property_report.visible_transaction_records
-    transaction_ids = report.filtered_transactions(code).pluck(:id) |
+    transaction_ids = included_reports.flat_map { |source| source.filtered_transactions(code).pluck(:id) } |
       property_transaction_records.map { |record| record.transaction.id }
     transactions = report.family.transactions.where(id: transaction_ids)
       .includes(:category, :tags, entry: { account: [ :financial_entity, :owner_financial_entity ] })
       .with_attached_attachments.to_a
-    unmatched_receipts = report.filtered_unmatched_receipts(code).includes(:tags, :category, :property_account,
-      matched_transaction: { entry: :account }).to_a
+    unmatched_receipts = included_reports.flat_map do |source|
+      source.filtered_unmatched_receipts(code).includes(:tags, :category, :property_account,
+        matched_transaction: { entry: :account }).to_a
+    end.uniq(&:id)
     matched_receipts = report.family.receipts.visible_to(report.user)
       .where(transaction_id: transactions.map(&:id))
       .includes(:tags, :category, :property_account, :financial_entity,
@@ -45,8 +49,9 @@ class Family::TaxEvidencePackage
         file_attachment: :blob).to_a
     receipts = (unmatched_receipts + matched_receipts + property_records.map(&:receipt))
       .uniq(&:id).sort_by { |receipt| [ receipt.financial_year_date, receipt.id ] }
-    documents = selected_documents.includes(:tags, :financial_entity, file_attachment: :blob)
-      .order(:id).to_a
+    documents = included_reports.flat_map do |source|
+      selected_documents(source).includes(:tags, :financial_entity, file_attachment: :blob).order(:id).to_a
+    end.uniq(&:id).sort_by(&:id)
     attachments = transactions.flat_map do |transaction|
       transaction.attachments.map { |attachment| [ transaction, attachment ] }
     end
@@ -55,7 +60,8 @@ class Family::TaxEvidencePackage
 
     Zip::OutputStream.write_buffer do |zipfile|
       add_text(zipfile, "README.txt", I18n.t("sure_family.tax_evidence.package_readme",
-        start: report.start_year, finish: report.start_year + 1))
+        start: report.start_year, finish: report.start_year + 1) +
+        (business_reports.any? ? I18n.t("sure_family.tax_evidence.package_linked_businesses_readme") : ""))
 
       receipt_files = receipts.to_h do |receipt|
         [ receipt.id, add_file(zipfile, "receipts", receipt.id, receipt.file) ]
@@ -73,13 +79,31 @@ class Family::TaxEvidencePackage
       add_text(zipfile, "transaction_attachments.csv", attachments_csv(attachments, attachment_files))
       add_text(zipfile, "property_ownership.csv",
         property_csv(property_records, property_transaction_records, receipt_files, attachment_files))
+      add_text(zipfile, "linked_sole_trader_businesses.csv", linked_businesses_csv(business_reports)) if business_reports.any?
     end
   end
 
   private
 
-    def selected_documents
-      scope = report.documents
+    def linked_business_reports
+      return [] unless report.entity&.kind == "personal" && code.blank? && report.tag.nil?
+
+      report.entity.sole_trader_businesses.order(:name).map do |business|
+        Family::TaxEvidenceReport.new(family: report.family, user: report.user,
+          start_year: report.start_year, entity: business)
+      end
+    end
+
+    def linked_businesses_csv(business_reports)
+      csv(%w[individual_entity_id individual_entity_name business_entity_id business_entity_name]) do |write|
+        business_reports.each do |business_report|
+          write.call([ report.entity.id, report.entity.name, business_report.entity.id, business_report.entity.name ])
+        end
+      end
+    end
+
+    def selected_documents(source_report)
+      scope = source_report.documents
       return scope unless code.present?
 
       scope.where(tax_category_code: code == "unclassified" ? nil : code)
@@ -141,7 +165,7 @@ class Family::TaxEvidencePackage
     def receipts_csv(receipts, files)
       csv(%w[receipt_id linked_transaction_id purchased_on suggested_purchased_on activity_entity
              payment_account payment_account_owner_entity name category tax_category_code tax_category_label
-             recorded_total currency gst_printed_aud estimated_deductible_use_percent property
+             recorded_total currency gst_printed_aud supplier_abn estimated_deductible_use_percent property
              tags notes filename byte_size sha256 evidence_path]) do |write|
         receipts.each do |receipt|
           transaction = receipt.matched_transaction
@@ -152,7 +176,7 @@ class Family::TaxEvidencePackage
             account&.name, account&.owner_financial_entity&.name, receipt.name,
             receipt.activity_category&.name, receipt.activity_tax_category_code,
             TaxCategory.label(receipt.activity_tax_category_code), receipt.recorded_amount&.to_s("F"),
-            receipt.amount_currency, receipt.gst_shown_amount_aud&.to_s("F"),
+            receipt.amount_currency, receipt.gst_shown_amount_aud&.to_s("F"), receipt.supplier_abn,
             receipt.activity_deductible_use_percentage&.to_s("F"), receipt.property_account&.name,
             receipt.tags.map(&:name).sort.join("; "), receipt.notes, file.fetch(:filename),
             file.fetch(:byte_size), file.fetch(:sha256), file.fetch(:path) ])

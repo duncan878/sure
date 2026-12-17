@@ -111,6 +111,7 @@ en:
       camera_opening: Opening camera...
       camera_photo_ready: Photo ready. Tap Save receipt below.
       camera_photo_preview: Selected receipt photo
+      photo_quality_hint: Fill the frame with the receipt in good light. Check that the small print is sharp before saving.
       camera_file_ready: File ready. Tap Save receipt below.
       camera_unavailable: Camera unavailable here. Choose an existing photo or use the phone camera app instead.
       camera_not_ready: Camera is not ready yet. Try again.
@@ -159,6 +160,10 @@ en:
       duplicate_filter_note: "Showing receipts with the same file size and checksum."
       clear_duplicate_filter: Show all receipts
       gst_shown_amount_aud: GST printed (AUD)
+      supplier_abn: Supplier ABN on receipt
+      supplier_abn_note: Check this against the receipt. A valid number does not confirm GST registration.
+      recorded_supplier_abn: "Supplier ABN: %{abn}"
+      suggested_supplier_abn: "Suggested supplier ABN: %{abn}. Check it against the receipt."
       deductible_use_percentage: Estimated deductible use (%)
       tax_evidence_note: "For review only. These values do not calculate a GST credit or tax deduction."
       recorded_gst: "GST printed: AUD %{amount}"
@@ -344,6 +349,7 @@ en:
       add_evidence: Upload evidence for this selection
       download_package: Download accountant evidence
       package_note: "Downloads this selection's accessible transactions, receipts, tax documents and property ownership references with original files. Figures are recorded evidence, not tax claims."
+      package_linked_businesses_note: "A full individual download also includes accessible evidence from sole trader businesses linked to this person. Category or tag filtered downloads keep their normal selection."
       package_too_large: "This package exceeds 250 MB of original files. Narrow the year, entity, category or tag filters and try again."
       package_incomplete: "An original evidence file could not be read. Check the family backup before sharing this package."
       package_readme: |
@@ -351,6 +357,8 @@ en:
         This package contains only records accessible to the person who downloaded it.
         CSV figures are recorded gross amounts and ownership references, not deductible claims or tax estimates.
         Review all classifications, private use, GST and supporting originals with your accountant before lodging.
+      package_linked_businesses_readme: |
+        Linked sole trader business evidence is included alongside the individual's records and identified by activity entity and linked_sole_trader_businesses.csv. Recorded activity is not taxable profit.
       transactions: Transactions
       unmatched_receipts: Unmatched receipts
       documents: Documents

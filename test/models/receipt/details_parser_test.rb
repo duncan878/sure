@@ -2,12 +2,19 @@ require "test_helper"
 
 class Receipt::DetailsParserTest < ActiveSupport::TestCase
   test "reads an Australian purchase date and final total" do
-    details = Receipt::DetailsParser.call("TAX INVOICE\nBUNNINGS WAREHOUSE\nDate 28/11/2026\nSubtotal $12.00\nGST $1.20\nTOTAL $13.20\n")
+    details = Receipt::DetailsParser.call("TAX INVOICE\nBUNNINGS WAREHOUSE\nABN 51 824 753 556\nDate 28/11/2026\nSubtotal $12.00\nGST $1.20\nTOTAL $13.20\n")
 
     assert_equal "BUNNINGS WAREHOUSE", details[:name]
     assert_equal Date.new(2026, 11, 28), details[:date]
     assert_equal BigDecimal("13.20"), details[:amount]
     assert_equal BigDecimal("1.20"), details[:gst]
+    assert_equal "51824753556", details[:supplier_abn]
+  end
+
+  test "ignores an ABN with a bad checksum and unrelated unlabelled numbers" do
+    details = Receipt::DetailsParser.call("SHOP\nABN 51 824 753 557\nCard 51824753556\nTOTAL $13.20")
+
+    assert_nil details[:supplier_abn]
   end
 
   test "leaves ambiguous text without a labelled total unfilled" do

@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_17_010000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_17_020000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pgcrypto"
@@ -2159,6 +2159,8 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_17_010000) do
     t.uuid "category_id"
     t.uuid "property_account_id"
     t.string "tax_category_code"
+    t.string "supplier_abn"
+    t.string "suggested_supplier_abn"
     t.index ["category_id"], name: "index_receipts_on_category_id"
     t.index ["family_id", "created_at"], name: "index_receipts_on_family_id_and_created_at"
     t.index ["family_id", "tax_category_code"], name: "index_receipts_on_family_id_and_tax_category_code"

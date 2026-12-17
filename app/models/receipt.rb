@@ -22,12 +22,14 @@ class Receipt < ApplicationRecord
 
   before_validation :normalize_amount_currency
   before_validation :normalize_tax_category_code
+  before_validation :normalize_supplier_abn
 
   validates :name, presence: true
   validates :recorded_amount, numericality: { greater_than: 0, less_than: 1_000_000_000_000 }, allow_nil: true
   validates :gst_shown_amount_aud, numericality: { greater_than_or_equal_to: 0, less_than: 1_000_000_000_000 }, allow_nil: true
   validates :deductible_use_percentage, numericality: { greater_than_or_equal_to: 0, less_than_or_equal_to: 100 }, allow_nil: true
   validates :tax_category_code, inclusion: { in: TaxCategory::CODES }, allow_nil: true
+  validate :supplier_abn_has_valid_checksum
   validate :amount_currency_is_supported
   validate :gst_does_not_exceed_aud_total
   validate :file_is_present_and_supported
@@ -121,7 +123,8 @@ class Receipt < ApplicationRecord
   def unconfirmed_extraction_suggestions?
     suggested_name_available? || (purchased_on.nil? && suggested_purchased_on.present?) ||
       (recorded_amount.nil? && suggested_amount.present?) ||
-      (gst_shown_amount_aud.nil? && suggested_gst_amount_aud.present?)
+      (gst_shown_amount_aud.nil? && suggested_gst_amount_aud.present?) ||
+      (supplier_abn.nil? && suggested_supplier_abn.present?)
   end
 
   def accept_extraction_suggestions
@@ -129,7 +132,8 @@ class Receipt < ApplicationRecord
       name: suggested_name_available? ? suggested_name : name,
       purchased_on: purchased_on || suggested_purchased_on,
       recorded_amount: recorded_amount || suggested_amount,
-      gst_shown_amount_aud: gst_shown_amount_aud || suggested_gst_amount_aud
+      gst_shown_amount_aud: gst_shown_amount_aud || suggested_gst_amount_aud,
+      supplier_abn: supplier_abn || suggested_supplier_abn
     )
   end
 
@@ -264,6 +268,14 @@ class Receipt < ApplicationRecord
 
     def normalize_tax_category_code
       self.tax_category_code = tax_category_code.presence
+    end
+
+    def normalize_supplier_abn
+      self.supplier_abn = AustralianBusinessNumber.normalize(supplier_abn)
+    end
+
+    def supplier_abn_has_valid_checksum
+      errors.add(:supplier_abn, :invalid) if supplier_abn.present? && !AustralianBusinessNumber.valid?(supplier_abn)
     end
 
     def amount_currency_is_supported

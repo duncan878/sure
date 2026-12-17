@@ -15,6 +15,7 @@ class ReceiptsControllerTest < ActionDispatch::IntegrationTest
     assert_select "select[name='receipt[category_id]']"
     assert_select "select[name='receipt[property_account_id]']"
     assert_select "select[name='receipt[tax_category_code]']"
+    assert_select "input[name='receipt[supplier_abn]']"
     assert_select "h2", text: /Unmatched receipts/
   end
 
@@ -572,7 +573,8 @@ class ReceiptsControllerTest < ActionDispatch::IntegrationTest
       amount: 27.45, currency: "AUD")
     receipt = @user.family.receipts.create!(user: @user, name: "profile_image.png", extraction_status: "complete",
       suggested_name: "Bunnings Warehouse", suggested_purchased_on: Date.new(2026, 7, 12),
-      suggested_amount: 27.45, file: fixture_file_upload("profile_image.png", "image/png"))
+      suggested_amount: 27.45, suggested_supplier_abn: "51824753556",
+      file: fixture_file_upload("profile_image.png", "image/png"))
 
     assert_nil receipt.transaction_id
     patch receipt_path(receipt), params: { receipt: { accept_suggestions: "1" } }
@@ -581,6 +583,21 @@ class ReceiptsControllerTest < ActionDispatch::IntegrationTest
     assert_match(/matched automatically/, flash[:notice])
     assert_equal entry.transaction, receipt.reload.matched_transaction
     assert_equal BigDecimal("27.45"), receipt.recorded_amount
+    assert_equal "51824753556", receipt.supplier_abn
+  end
+
+  test "saves a corrected supplier ABN without changing the receipt file" do
+    receipt = @user.family.receipts.create!(user: @user, name: "Tax invoice",
+      file: fixture_file_upload("profile_image.png", "image/png"))
+    original = receipt.file.download
+
+    patch receipt_path(receipt), params: { receipt: { supplier_abn: "51 824 753 556" } }
+
+    assert_response :see_other
+    assert_equal "51824753556", receipt.reload.supplier_abn
+    assert_equal original, receipt.file.download
+    get receipts_path(receipt_id: receipt.id)
+    assert_select "#receipt-#{receipt.id}", text: /Supplier ABN: 51824753556/
   end
 
   test "editing receipt details can automatically match without matching on later note edits" do
