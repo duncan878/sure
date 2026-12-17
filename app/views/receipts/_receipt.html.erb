@@ -14,6 +14,13 @@
     <% end %>
   <% end %>
   <%= render "receipts/tax_evidence_summary", receipt: receipt %>
+  <% if @tax_review_tag && @tax_reviewed_tag %>
+    <% reviewed = receipt.tags.include?(@tax_reviewed_tag) %>
+    <%= button_to t("sure_family.receipts.#{reviewed ? 'reopen_receipt_review' : 'mark_receipt_reviewed'}"),
+      tax_review_receipt_path(receipt),
+      params: @return_query_params.merge(state: reviewed ? "review" : "reviewed"),
+      class: "text-sm text-primary underline" %>
+  <% end %>
   <% if receipt.activity_tax_category_code.present? %>
     <p class="text-sm text-secondary"><%= t("sure_family.tax.recorded", category: TaxCategory.label(receipt.activity_tax_category_code)) %></p>
   <% end %>

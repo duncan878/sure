@@ -57,6 +57,7 @@ class ReceiptsController < ApplicationController
     @categories = Current.family.categories.alphabetically_by_hierarchy.load
     @tags = Current.family.tags.alphabetically.load
     @tax_review_tag = @tags.find { |tag| tag.name == "Tax: Review" }
+    @tax_reviewed_tag = @tags.find { |tag| tag.name == "Tax: Reviewed" }
     @transactions = @transaction_query.present? ? matching_transactions.load : []
     @suggested_transactions = @unmatched_receipts.index_with do |receipt|
       Receipt::MatchSuggester.call(receipt, Current.annotatable_entries)
@@ -164,6 +165,19 @@ class ReceiptsController < ApplicationController
     receipt.update!(extraction_status: "pending")
     ExtractReceiptDetailsJob.perform_later(receipt)
     redirect_to receipts_return_path, notice: t("sure_family.receipts.extraction_queued"), status: :see_other
+  end
+
+  def tax_review
+    receipt = owned_receipts.find(params[:id])
+    return head :unprocessable_entity unless %w[review reviewed].include?(params[:state])
+
+    review_tag = Current.family.tags.find_by!(name: "Tax: Review")
+    reviewed_tag = Current.family.tags.find_by!(name: "Tax: Reviewed")
+    target = params[:state] == "reviewed" ? reviewed_tag : review_tag
+    receipt.with_lock do
+      receipt.tags = receipt.tags.to_a.reject { |tag| tag.id.in?([ review_tag.id, reviewed_tag.id ]) } + [ target ]
+    end
+    redirect_to receipts_return_path, notice: t("sure_family.receipts.tax_review_#{params[:state]}"), status: :see_other
   end
 
   def extraction_status

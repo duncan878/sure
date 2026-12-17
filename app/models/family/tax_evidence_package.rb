@@ -179,7 +179,8 @@ class Family::TaxEvidencePackage
     end
 
     def property_csv(records, receipt_files)
-      csv(%w[receipt_id property status owner_entity ownership_percent owner_gross_aud
+      csv(%w[receipt_id property status owner_entity ownership_period_id ownership_start_on
+             ownership_end_on ownership_source_ref ownership_percent owner_gross_aud
              estimated_deductible_use_percent owner_recorded_use_aud linked_transaction_id evidence_path]) do |write|
         records.each do |record|
           receipt = record.receipt
@@ -189,7 +190,8 @@ class Family::TaxEvidencePackage
             next if share && report.entity && share.entity.id != report.entity.id
 
             write.call([ receipt.id, receipt.property_account.name, record.status,
-              share&.entity&.name, share&.share_percent&.to_s("F"),
+              share&.entity&.name, share&.period&.id, share&.period&.start_on&.iso8601,
+              share&.period&.end_on&.iso8601, share&.period&.source_ref, share&.share_percent&.to_s("F"),
               share&.gross_amount_aud&.to_s("F"), receipt.activity_deductible_use_percentage&.to_s("F"),
               share&.recorded_use_amount_aud&.to_s("F"), receipt.transaction_id,
               receipt_files.fetch(receipt.id).fetch(:path) ])

@@ -496,6 +496,7 @@ Rails.application.routes.draw do
   end
   resources :receipts, only: %i[index create update] do
     post :extract, on: :member
+    post :tax_review, on: :member
     get :extraction_status, on: :member
     resource :bank_reconciliation, only: %i[new create], controller: :receipt_bank_reconciliations
   end

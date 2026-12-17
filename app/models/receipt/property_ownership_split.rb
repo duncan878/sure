@@ -1,5 +1,5 @@
 class Receipt::PropertyOwnershipSplit
-  Share = Data.define(:entity, :share_bps, :gross_amount_aud, :recorded_use_amount_aud) do
+  Share = Data.define(:entity, :period, :share_bps, :gross_amount_aud, :recorded_use_amount_aud) do
     def share_percent
       BigDecimal(share_bps.to_s) / 100
     end
@@ -28,7 +28,7 @@ class Receipt::PropertyOwnershipSplit
     total_share_bps = active_periods.sum(&:share_bps)
     shares = active_periods.sort_by { |period| [ period.financial_entity.name.downcase, period.financial_entity_id ] }
       .map do |period|
-        Share.new(entity: period.financial_entity, share_bps: period.share_bps,
+        Share.new(entity: period.financial_entity, period:, share_bps: period.share_bps,
           gross_amount_aud: nil, recorded_use_amount_aud: nil)
       end
     return result(:incomplete_shares, date:, shares:, total_share_bps:) if total_share_bps < 10_000
@@ -48,7 +48,7 @@ class Receipt::PropertyOwnershipSplit
 
     shares = active_periods.sort_by { |period| [ period.financial_entity.name.downcase, period.financial_entity_id ] }
       .map do |period|
-        Share.new(entity: period.financial_entity, share_bps: period.share_bps,
+        Share.new(entity: period.financial_entity, period:, share_bps: period.share_bps,
           gross_amount_aud: BigDecimal(gross_cents.fetch(period).to_s) / 100,
           recorded_use_amount_aud: recorded_use_cents && BigDecimal(recorded_use_cents.fetch(period).to_s) / 100)
       end

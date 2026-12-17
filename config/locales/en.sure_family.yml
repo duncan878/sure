@@ -90,6 +90,10 @@ en:
       removed: Property ownership record removed.
     receipts:
       title: Receipt inbox
+      mark_receipt_reviewed: Mark receipt reviewed
+      reopen_receipt_review: Review receipt again
+      tax_review_reviewed: Receipt marked reviewed.
+      tax_review_review: Receipt returned to the review queue.
       show_all: Show all receipts
       description: Photograph or upload a receipt now. Confirmed details can match a transaction automatically; others stay in the inbox.
       capture: Capture receipt
@@ -240,11 +244,17 @@ en:
         specialist_review: Separate or specialist review
       categories:
         employment_income: Salary and wages
+        government_payments: Australian Government payments or pensions
+        super_income_stream: Personal superannuation income stream
+        super_lump_sum: Personal superannuation lump sum
         interest_income: Interest income
         dividend_income: Dividend income
+        employee_share_scheme: Employee share scheme income
+        partnership_income: Partnership income or loss
         rental_income: Rental income
         capital_gains: Capital gains or losses
         trust_distribution: Trust distribution received
+        foreign_income: Foreign source income
         other_income: Other individual income
         work_car: Work-related car expenses
         work_travel: Work-related travel expenses
@@ -259,6 +269,7 @@ en:
         dividend_deduction: Dividend deductions
         gifts: Gifts or donations
         tax_affairs: Cost of managing tax affairs
+        personal_super_contribution: Personal super contribution evidence
         other_deduction: Other individual deductions
         business_sales: Business sales or service income
         business_stock: Stock purchases and cost of sales
@@ -288,6 +299,7 @@ en:
         rental_other: Other rental expenses
         trust_review: Trust item for accountant review
         smsf_review: SMSF item for accountant or auditor review
+        low_value_pool_review: Depreciating asset or low-value pool review
         capital_cost: Capital asset or cost-base item
         private: Private or non-claimable
     tax_evidence:
