@@ -8,6 +8,7 @@ class FinancialEntity < ApplicationRecord
   has_many :owned_accounts, class_name: "Account", foreign_key: :owner_financial_entity_id, dependent: :nullify
   has_many :transactions, dependent: :nullify
   has_many :receipts, dependent: :nullify
+  has_many :tax_documents, dependent: :nullify
   has_many :property_ownership_periods, dependent: :restrict_with_error
   has_many :sole_trader_businesses, class_name: "FinancialEntity", foreign_key: :sole_trader_tax_owner_id,
     dependent: :nullify

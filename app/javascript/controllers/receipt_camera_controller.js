@@ -152,14 +152,20 @@ export default class extends Controller {
       // Fall back to a camera label when browser storage is unavailable.
     }
 
+    const mainCamera = devices.find(
+      (device) =>
+        /main|primary|standard/i.test(device.label) &&
+        !/front|selfie|user|ultra[ -]?wide|telephoto|macro|depth/i.test(
+          device.label,
+        ),
+    );
     const rearCameras = devices.filter(
       (device) =>
         /back|rear|environment/i.test(device.label) &&
         !/ultra[ -]?wide|telephoto|macro|depth/i.test(device.label),
     );
     return (
-      rearCameras.find((device) => /main|primary|standard/i.test(device.label))
-        ?.deviceId || rearCameras[0]?.deviceId
+      mainCamera?.deviceId || rearCameras[0]?.deviceId
     );
   }
 

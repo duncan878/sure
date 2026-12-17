@@ -179,7 +179,7 @@ class Family::DataExporterTest < ActiveSupport::TestCase
 
       # Check version marker
       version_txt = zip.read("version.txt")
-      assert_includes version_txt, "export_version: 3"
+      assert_includes version_txt, "export_version: 4"
       refute_includes version_txt, "csv_export_version"
 
       # Check transactions.csv
@@ -221,7 +221,8 @@ class Family::DataExporterTest < ActiveSupport::TestCase
     )
     transaction = account.entries.create!(
       name: "Business supplies", date: Date.new(2026, 7, 12), amount: 42.35,
-      currency: "AUD", entryable: Transaction.new(financial_entity: activity, deductible_use_percentage: 75)
+      currency: "AUD", entryable: Transaction.new(financial_entity: activity, tax_category_code: "business_repairs",
+        deductible_use_percentage: 75)
     ).transaction
     transaction.attachments.attach(io: StringIO.new("synthetic invoice bytes"), filename: "invoice.pdf", content_type: "application/pdf")
     default_transaction = account.entries.create!(
@@ -241,7 +242,7 @@ class Family::DataExporterTest < ActiveSupport::TestCase
     pending = @family.receipts.new(
       user: users(:family_admin), financial_entity: activity, category: @category, name: "Unmatched receipt",
       suggested_purchased_on: Date.new(2026, 8, 2), suggested_amount: 10,
-      suggested_gst_amount_aud: 0.90
+      suggested_gst_amount_aud: 0.90, tax_category_code: "business_repairs"
     )
     pending.file.attach(io: StringIO.new("unmatched evidence"), filename: "pending.png", content_type: "image/png")
     pending.save!
@@ -261,11 +262,14 @@ class Family::DataExporterTest < ActiveSupport::TestCase
       assert_equal "Workshop", row["activity_entity"]
       assert_equal "Test Category", row["receipt_category"]
       assert_equal "", row["activity_category"]
+      assert_equal "business_repairs", row["tax_category_code"]
+      assert_equal "Business repairs and maintenance", row["tax_category_label"]
       assert_equal accounts(:property).id, row["property_account_id"]
       assert_equal "123 Maybe Court", row["property"]
       pending_row = rows.find { |item| item["receipt_id"] == pending.id }
       assert_equal "Test Category", pending_row["receipt_category"]
       assert_equal "Test Category", pending_row["activity_category"]
+      assert_equal "Business repairs and maintenance", pending_row["tax_category_label"]
       assert_equal "Personal card", row["payment_account"]
       assert_equal "Alex", row["payment_account_owner_entity"]
       assert_equal transaction.id, row["linked_transaction_id"]
@@ -294,6 +298,8 @@ class Family::DataExporterTest < ActiveSupport::TestCase
       assert_equal "Household", entity_row["account_default_activity_entity"]
       assert_equal "Workshop", entity_row["activity_entity"]
       assert_equal "transaction", entity_row["activity_entity_source"]
+      assert_equal "business_repairs", entity_row["tax_category_code"]
+      assert_equal "Business repairs and maintenance", entity_row["tax_category_label"]
       assert_equal "75.0", entity_row["estimated_deductible_use_percent"]
       assert_equal receipt.id, entity_row["receipt_ids"]
       assert_includes entity_row["evidence_paths"], "evidence/receipts/#{receipt.id}"

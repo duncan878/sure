@@ -6,6 +6,7 @@ class Family::EvidenceArchive
 
   MANIFEST_PATH = "evidence/manifest.json"
   RECEIPT_PATH = "evidence/receipts"
+  TAX_DOCUMENT_PATH = "evidence/tax_documents"
   TRANSACTION_ATTACHMENT_PATH = "evidence/transaction_attachments"
   STATEMENT_PATH = "evidence/account_statements"
   FAMILY_DOCUMENT_PATH = "evidence/family_documents"
@@ -53,6 +54,34 @@ class Family::EvidenceArchive
         updated_at: receipt.updated_at,
         filename: receipt.file.blob.filename.to_s,
         content_type: receipt.file.blob.content_type,
+        byte_size: bytes.bytesize,
+        sha256: Digest::SHA256.hexdigest(bytes)
+      }
+    end
+
+    tax_documents = @family.tax_documents.includes(:tags).with_attached_file.find_each.map do |document|
+      raise Error, "Tax document #{document.id} has no file" unless document.file.attached?
+
+      bytes = document.file.download
+      raise Error, "Tax document #{document.id} has incomplete file data" unless bytes.bytesize == document.file.blob.byte_size
+
+      zipfile.put_next_entry(tax_document_path(document.id))
+      zipfile.write(bytes)
+
+      {
+        id: document.id,
+        user_id: document.user_id,
+        financial_entity_id: document.financial_entity_id,
+        name: document.name,
+        financial_year: document.financial_year,
+        tax_category_code: document.tax_category_code,
+        tag_ids: document.tag_ids.sort,
+        document_on: document.document_on,
+        notes: document.notes,
+        created_at: document.created_at,
+        updated_at: document.updated_at,
+        filename: document.file.blob.filename.to_s,
+        content_type: document.file.blob.content_type,
         byte_size: bytes.bytesize,
         sha256: Digest::SHA256.hexdigest(bytes)
       }
@@ -108,9 +137,11 @@ class Family::EvidenceArchive
     end
 
     manifest = {
-      version: 11,
+      version: 14,
       source_family_id: @family.id,
-      financial_entities: @family.financial_entities.order(:id).map { |entity| entity.as_json(only: %w[id name kind]) },
+      financial_entities: @family.financial_entities.order(:id).map do |entity|
+        entity.as_json(only: %w[id name kind sole_trader_tax_owner_id])
+      end,
       tags: @family.tags.order(:id).map { |tag| tag.as_json(only: %w[id name color]) },
       account_assignments: @family.accounts.where.not(financial_entity_id: nil).order(:id).pluck(:id, :financial_entity_id).map do |account_id, entity_id|
         { account_id: account_id, financial_entity_id: entity_id }
@@ -132,6 +163,7 @@ class Family::EvidenceArchive
           { transaction_id: transaction_id, deductible_use_percentage: percentage.to_s("F") }
         end,
       receipts: receipts,
+      tax_documents: tax_documents,
       transaction_attachments: transaction_attachments,
       account_statements: statements,
       family_documents: documents
@@ -152,6 +184,7 @@ class Family::EvidenceArchive
     manifest = read_manifest(zipfile)
     validate_manifest!(manifest)
     validate_files!(zipfile, manifest.fetch("receipts"))
+    validate_tax_document_files!(zipfile, manifest.fetch("tax_documents", []))
     validate_transaction_attachment_files!(zipfile, manifest.fetch("transaction_attachments", []))
     validate_statement_files!(zipfile, manifest.fetch("account_statements", []))
     validate_family_document_files!(zipfile, manifest.fetch("family_documents", []))
@@ -176,6 +209,7 @@ class Family::EvidenceArchive
       receipts_with_unresolved_matches: [],
       receipt_uploaders_reassigned: 0
     }
+    summary.merge!(tax_documents_created: 0, tax_documents_existing: 0, tax_document_uploaders_reassigned: 0)
     summary.merge!(receipt_properties_unresolved: 0, receipts_with_unresolved_properties: [])
     summary.merge!(ownership_periods_created: 0, ownership_periods_existing: 0,
                    ownership_periods_unresolved: 0, unresolved_ownership_period_ids: [])
@@ -190,6 +224,7 @@ class Family::EvidenceArchive
 
     ActiveRecord::Base.transaction do
       entity_map = import_entities(manifest.fetch("financial_entities"), summary)
+      import_sole_trader_links(manifest.fetch("financial_entities"), entity_map) if manifest["version"] >= 12
       tag_map = import_tags(manifest.fetch("tags", []), summary)
       import_assignments(manifest.fetch("account_assignments"), :accounts, :account_id, entity_map, summary)
       import_owner_assignments(manifest.fetch("account_owner_assignments", []), entity_map, summary)
@@ -198,6 +233,8 @@ class Family::EvidenceArchive
       import_transaction_tax_categories(manifest.fetch("transaction_tax_categories", []), summary)
       import_transaction_deductible_uses(manifest.fetch("transaction_deductible_uses", []), summary)
       import_receipts(zipfile, manifest.fetch("receipts"), entity_map, tag_map, manifest.fetch("version"), user, summary)
+      import_tax_documents(zipfile, manifest.fetch("tax_documents", []), entity_map, tag_map,
+        manifest.fetch("version"), user, summary)
       import_transaction_attachments(zipfile, manifest.fetch("transaction_attachments", []), summary)
       statement_map = import_statements(zipfile, manifest.fetch("account_statements", []), summary)
       import_family_documents(zipfile, manifest.fetch("family_documents", []), statement_map, summary)
@@ -210,6 +247,10 @@ class Family::EvidenceArchive
 
     def receipt_path(id)
       "#{RECEIPT_PATH}/#{id}"
+    end
+
+    def tax_document_path(id)
+      "#{TAX_DOCUMENT_PATH}/#{id}"
     end
 
     def transaction_attachment_path(id)
@@ -235,7 +276,7 @@ class Family::EvidenceArchive
     end
 
     def validate_manifest!(manifest)
-      raise Error, "Unsupported evidence archive" unless manifest.is_a?(Hash) && (1..11).cover?(manifest["version"])
+      raise Error, "Unsupported evidence archive" unless manifest.is_a?(Hash) && (1..14).cover?(manifest["version"])
       validate_uuid!(manifest["source_family_id"])
 
       %w[financial_entities account_assignments transaction_assignments receipts].each do |key|
@@ -262,6 +303,9 @@ class Family::EvidenceArchive
       if manifest["version"] >= 11 && !manifest["transaction_deductible_uses"].is_a?(Array)
         raise Error, "Evidence manifest is missing transaction deductible uses"
       end
+      if manifest["version"] >= 13 && !manifest["tax_documents"].is_a?(Array)
+        raise Error, "Evidence manifest is missing tax documents"
+      end
 
       entity_ids = manifest.fetch("financial_entities").map do |entity|
         validate_uuid!(entity["id"])
@@ -272,6 +316,20 @@ class Family::EvidenceArchive
       raise Error, "Duplicate financial entity" unless entity_ids.uniq.size == entity_ids.size
       entity_names = manifest.fetch("financial_entities").map { |entity| entity.fetch("name") }
       raise Error, "Duplicate financial entity name" unless entity_names.uniq.size == entity_names.size
+      if manifest["version"] >= 12
+        entities_by_id = manifest.fetch("financial_entities").index_by { |entity| entity.fetch("id") }
+        entities_by_id.each_value do |entity|
+          raise Error, "Missing sole trader tax owner" unless entity.key?("sole_trader_tax_owner_id")
+
+          owner_id = entity["sole_trader_tax_owner_id"]
+          next if owner_id.nil?
+
+          validate_uuid!(owner_id)
+          unless entity["kind"] == "business" && entities_by_id[owner_id]&.fetch("kind") == "personal"
+            raise Error, "Invalid sole trader tax owner"
+          end
+        end
+      end
 
       tag_ids = manifest.fetch("tags", []).map do |tag|
         validate_uuid!(tag["id"])
@@ -363,6 +421,36 @@ class Family::EvidenceArchive
         receipt["id"]
       end
       raise Error, "Duplicate receipt" unless receipt_ids.uniq.size == receipt_ids.size
+
+      tax_document_ids = manifest.fetch("tax_documents", []).map do |document|
+        validate_uuid!(document["id"])
+        validate_uuid!(document["user_id"]) if document["user_id"].present?
+        if document["financial_entity_id"].present? && !entity_ids.include?(document["financial_entity_id"])
+          raise Error, "Unknown financial entity on tax document"
+        end
+        unless document["name"].is_a?(String) && document["name"].present? &&
+               document["filename"].is_a?(String) && document["filename"].present? &&
+               document["financial_year"].is_a?(Integer) && document["financial_year"].between?(1900, 2100) &&
+               TaxCategory.valid?(document["tax_category_code"]) &&
+               TaxDocument::ALLOWED_CONTENT_TYPES.include?(document["content_type"]) &&
+               document["byte_size"].is_a?(Integer) && document["byte_size"].between?(1, TaxDocument::MAX_FILE_SIZE) &&
+               document["sha256"].to_s.match?(/\A[0-9a-f]{64}\z/) &&
+               (document["notes"].nil? || document["notes"].is_a?(String))
+          raise Error, "Invalid tax document"
+        end
+        Date.iso8601(document["document_on"]) if document["document_on"].present?
+        if manifest["version"] >= 14
+          document_tags = document["tag_ids"]
+          unless document_tags.is_a?(Array) && document_tags.all? { |id| id.is_a?(String) && tag_ids.include?(id) } &&
+                 document_tags.uniq.size == document_tags.size
+            raise Error, "Invalid tax document tags"
+          end
+        end
+        Time.iso8601(document.fetch("created_at"))
+        Time.iso8601(document.fetch("updated_at"))
+        document["id"]
+      end
+      raise Error, "Duplicate tax document" unless tax_document_ids.uniq.size == tax_document_ids.size
 
       attachment_ids = manifest.fetch("transaction_attachments", []).map do |attachment|
         validate_uuid!(attachment["id"])
@@ -468,6 +556,13 @@ class Family::EvidenceArchive
       end
     end
 
+    def validate_tax_document_files!(zipfile, documents)
+      documents.each do |document|
+        validate_binary_file!(zipfile, tax_document_path(document.fetch("id")), document,
+                              TaxDocument::MAX_FILE_SIZE, "Tax document")
+      end
+    end
+
     def validate_transaction_attachment_files!(zipfile, attachments)
       attachments.each do |attachment|
         entry = zipfile.find_entry(transaction_attachment_path(attachment.fetch("id")))
@@ -532,6 +627,21 @@ class Family::EvidenceArchive
           summary[:entities_created] += 1
         end
         [ data.fetch("id"), entity ]
+      end
+    end
+
+    def import_sole_trader_links(entities, entity_map)
+      entities.each do |data|
+        owner_id = data.fetch("sole_trader_tax_owner_id")
+        next unless owner_id
+
+        business = entity_map.fetch(data.fetch("id"))
+        owner = entity_map.fetch(owner_id)
+        if business.sole_trader_tax_owner_id.present? && business.sole_trader_tax_owner_id != owner.id
+          raise Error, "Sole trader tax owner conflicts with target"
+        end
+
+        business.update!(sole_trader_tax_owner: owner) if business.sole_trader_tax_owner_id.nil?
       end
     end
 
@@ -832,6 +942,43 @@ class Family::EvidenceArchive
         statement.save!
         summary[:statements_created] += 1
         [ source_id, statement ]
+      end
+    end
+
+    def import_tax_documents(zipfile, documents, entity_map, tag_map, version, fallback_user, summary)
+      documents.each do |data|
+        source_id = data.fetch("id")
+        entity = entity_map[data["financial_entity_id"]]
+        existing = TaxDocument.find_by(id: source_id)
+        if existing
+          expected_tags = data.fetch("tag_ids", []).map { |id| tag_map.fetch(id).id }.sort if version >= 14
+          unless existing.family_id == @family.id && existing.file.attached? &&
+                 Digest::SHA256.hexdigest(existing.file.download) == data.fetch("sha256") &&
+                 existing.name == data.fetch("name") && existing.financial_year == data.fetch("financial_year") &&
+                 existing.financial_entity_id == entity&.id && existing.tax_category_code == data["tax_category_code"] &&
+                 existing.document_on&.iso8601 == data["document_on"] && existing.notes == data["notes"] &&
+                 (version < 14 || existing.tag_ids.sort == expected_tags)
+            raise Error, "Tax document identifier conflicts with target"
+          end
+          summary[:tax_documents_existing] += 1
+          next
+        end
+
+        original_user = @family.users.find_by(id: data["user_id"]) if data["user_id"].present?
+        summary[:tax_document_uploaders_reassigned] += 1 if data["user_id"].present? && !original_user
+        document = @family.tax_documents.new(
+          id: source_id, user: original_user || fallback_user, financial_entity: entity,
+          name: data.fetch("name"), financial_year: data.fetch("financial_year"),
+          tax_category_code: data["tax_category_code"], document_on: data["document_on"],
+          notes: data["notes"], created_at: data.fetch("created_at"), updated_at: data.fetch("updated_at")
+        )
+        document.file.attach(
+          io: StringIO.new(zipfile.read(tax_document_path(source_id))),
+          filename: data.fetch("filename"), content_type: data.fetch("content_type")
+        )
+        document.tags = data.fetch("tag_ids", []).map { |id| tag_map.fetch(id) }
+        document.save!
+        summary[:tax_documents_created] += 1
       end
     end
 

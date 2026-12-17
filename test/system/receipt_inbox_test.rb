@@ -38,9 +38,16 @@ class ReceiptInboxTest < ApplicationSystemTestCase
     receipt = Receipt.find_by!(name: "profile_image.png")
     assert receipt.file.attached?
     assert_nil receipt.transaction_id
+    assert_includes page.current_url, "receipt_id=#{receipt.id}"
+    assert_equal "#receipt-#{receipt.id}", page.evaluate_script("window.location.hash")
+    assert_link "Show all receipts", href: receipts_path
     assert_equal categories(:one), receipt.category
     assert_equal accounts(:property), receipt.property_account
     assert_equal BigDecimal("75"), receipt.deductible_use_percentage
+
+    within "article#receipt-#{receipt.id}" do
+      assert_selector "details[open] input[name='receipt[name]']"
+    end
 
     fill_in "Find a transaction to match", with: "Historical camera"
     within "#unmatched-receipts" do
@@ -84,7 +91,7 @@ class ReceiptInboxTest < ApplicationSystemTestCase
           },
           enumerateDevices: async () => [
             { kind: "videoinput", deviceId: "ultra", label: "Ultra wide" },
-            { kind: "videoinput", deviceId: "main", label: "Main rear" }
+            { kind: "videoinput", deviceId: "main", label: "Main camera" }
           ]
         }
       });
@@ -106,7 +113,7 @@ class ReceiptInboxTest < ApplicationSystemTestCase
     click_button "Cancel camera"
     click_button "Take photo in Sure"
     assert_equal "ultra", page.evaluate_script("window.testCameraRequests.at(-1).video.deviceId.exact")
-    find("#receipt-camera-select").select("Main rear")
+    find("#receipt-camera-select").select("Main camera")
     assert_equal "main", page.evaluate_script("window.testCameraRequests.at(-1).video.deviceId.exact")
     assert_selector "[data-receipt-camera-target='panel']:not([hidden])"
     click_button "Use this photo"

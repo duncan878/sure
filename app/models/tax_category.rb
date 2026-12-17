@@ -3,9 +3,9 @@ class TaxCategory
   # mapped later without changing what the family recorded at purchase time.
   GROUPS = {
     individual_income: %w[employment_income interest_income dividend_income rental_income capital_gains trust_distribution other_income],
-    individual_deduction: %w[work_car work_travel work_clothing work_self_education other_work interest_deduction dividend_deduction gifts tax_affairs other_deduction],
-    sole_trader: %w[business_sales business_stock business_contractors business_super business_bad_debts business_lease business_rent business_interest business_depreciation business_vehicle business_repairs business_other],
-    rental_expense: %w[rental_interest rental_rates rental_agent_fees rental_repairs rental_borrowing rental_depreciation rental_capital_works rental_other],
+    individual_deduction: %w[work_car work_travel work_clothing work_self_education work_home_office work_phone_internet work_tools_equipment work_memberships other_work interest_deduction dividend_deduction gifts tax_affairs other_deduction],
+    sole_trader: %w[business_sales business_stock business_contractors business_super business_bad_debts business_lease business_rent business_interest business_depreciation business_vehicle business_repairs business_marketing business_insurance business_utilities business_other],
+    rental_expense: %w[rental_interest rental_rates rental_agent_fees rental_repairs rental_insurance rental_body_corporate rental_water rental_borrowing rental_depreciation rental_capital_works rental_other],
     specialist_review: %w[trust_review smsf_review capital_cost private]
   }.freeze
   CODES = GROUPS.values.flatten.freeze

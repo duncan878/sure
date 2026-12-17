@@ -68,6 +68,22 @@ class Family::TaxEvidenceReportTest < ActiveSupport::TestCase
     assert_equal [ unmatched ], report.filtered_unmatched_receipts("business_other").to_a
   end
 
+  test "finds unmatched receipts whose core tax details still need confirmation" do
+    complete = create_receipt(name: "Complete", date: Date.new(2026, 8, 11), amount: 40)
+    missing = create_receipt(name: "Needs review", date: Date.new(2026, 8, 12))
+    missing.update!(purchased_on: nil, suggested_purchased_on: Date.new(2026, 8, 12),
+      financial_entity: nil, tax_category_code: nil)
+    matched = create_receipt(name: "Matched", date: Date.new(2026, 8, 10),
+      transaction: @transaction)
+
+    report = Family::TaxEvidenceReport.new(family: @family, user: @user, start_year: 2026)
+
+    assert_equal [ missing ], report.filtered_unmatched_receipts(nil, needs_details: true).to_a
+    assert_equal [ :purchase_date, :amount, :tax_category, :activity_entity ], missing.missing_tax_evidence_details
+    assert_empty complete.missing_tax_evidence_details
+    assert_not_includes report.filtered_unmatched_receipts(nil, needs_details: true), matched
+  end
+
   test "does not accept another family's user or entity" do
     other_user = users(:empty)
     other_entity = other_user.family.financial_entities.create!(name: "Other", kind: "personal")
@@ -84,6 +100,29 @@ class Family::TaxEvidenceReportTest < ActiveSupport::TestCase
     end
   end
 
+  test "includes only visible tax documents for the selected year and entity" do
+    create_document(@user, financial_year: 2026, entity: @entity)
+    create_document(users(:family_member), financial_year: 2026, entity: @entity)
+    create_document(@user, financial_year: 2025, entity: @entity)
+    other_entity = @family.financial_entities.create!(name: "Other activity", kind: "personal")
+    create_document(@user, financial_year: 2026, entity: other_entity)
+    foreign_user = users(:empty)
+    foreign_entity = foreign_user.family.financial_entities.create!(name: "Foreign", kind: "personal")
+    create_document(foreign_user, financial_year: 2026, entity: foreign_entity)
+
+    report = Family::TaxEvidenceReport.new(family: @family, user: @user, start_year: 2026, entity: @entity)
+    row = report.rows.find { |item| item.code == "employment_income" }
+
+    assert_equal 1, row.document_count
+    assert_equal 0, row.transaction_count
+    assert_equal 0, row.receipt_count
+
+    tag = @family.tags.create!(name: "Tax: Review")
+    tagged_report = Family::TaxEvidenceReport.new(family: @family, user: @user, start_year: 2026,
+      entity: @entity, tag:)
+    assert_nil tagged_report.rows.find { |item| item.code == "employment_income" }
+  end
+
   private
 
     def create_receipt(name:, date:, amount: nil, currency: "AUD", transaction: nil)
@@ -93,5 +132,11 @@ class Family::TaxEvidenceReportTest < ActiveSupport::TestCase
       receipt.file.attach(io: StringIO.new("receipt bytes"), filename: "receipt.png", content_type: "image/png")
       receipt.save!
       receipt
+    end
+
+    def create_document(user, financial_year:, entity:)
+      user.family.tax_documents.create!(user:, name: "Income statement", financial_year:,
+        financial_entity: entity, tax_category_code: "employment_income",
+        file: { io: StringIO.new("statement"), filename: "statement.pdf", content_type: "application/pdf" })
     end
 end
