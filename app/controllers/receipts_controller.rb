@@ -59,6 +59,7 @@ class ReceiptsController < ApplicationController
     @tax_review_tag = @tags.find { |tag| tag.name == "Tax: Review" }
     @tax_reviewed_tag = @tags.find { |tag| tag.name == "Tax: Reviewed" }
     @transactions = @transaction_query.present? ? matching_transactions.load : []
+    @gmail_receipt_connection = Current.user.gmail_receipt_connection
     @suggested_transactions = @unmatched_receipts.index_with do |receipt|
       Receipt::MatchSuggester.call(receipt, Current.annotatable_entries)
     end

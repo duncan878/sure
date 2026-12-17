@@ -29,6 +29,7 @@ class Receipt < ApplicationRecord
   validates :gst_shown_amount_aud, numericality: { greater_than_or_equal_to: 0, less_than: 1_000_000_000_000 }, allow_nil: true
   validates :deductible_use_percentage, numericality: { greater_than_or_equal_to: 0, less_than_or_equal_to: 100 }, allow_nil: true
   validates :tax_category_code, inclusion: { in: TaxCategory::CODES }, allow_nil: true
+  validates :source_key, format: { with: /\Agmail:[0-9a-f]{64}\z/ }, allow_nil: true
   validate :supplier_abn_has_valid_checksum
   validate :amount_currency_is_supported
   validate :gst_does_not_exceed_aud_total

@@ -1,5 +1,25 @@
 en:
   sure_family:
+    gmail_receipts:
+      title: Gmail invoices
+      description_html: "Apply the <strong>Sure Receipts</strong> label in Gmail to emails whose PDF or image attachments you want in this inbox. Google grants mailbox read access; Sure imports attachments only from emails with this label and keeps them here for review."
+      connected_as: "Connected: %{email}"
+      last_checked: "Last checked: %{at}"
+      needs_attention: "Collection needs attention: %{error}"
+      check_now: Check Gmail now
+      disconnect: Disconnect Gmail
+      disconnect_confirm: "Disconnect Gmail? Imported receipts will remain."
+      connect: Connect my Gmail
+      awaiting_setup: Gmail connection is awaiting private Google OAuth setup on this development site.
+      not_configured: Gmail collection is not configured on this site.
+      state_mismatch: Gmail authorization could not be verified. Try connecting again.
+      declined: Gmail authorization was declined.
+      code_missing: Gmail authorization did not return a code.
+      connected: Gmail connected. Apply the Sure Receipts label to invoice emails, then sync.
+      connection_failed: Gmail could not be connected. Check the authorization and try again.
+      connect_first: Connect Gmail first.
+      sync_started: Gmail receipt collection started.
+      disconnected: Gmail disconnected. Imported receipts remain in the inbox.
     entities:
       overview: "Overview"
       financial_year: "Financial year %{start}–%{end} (1 July to 30 June)"

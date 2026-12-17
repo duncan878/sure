@@ -502,6 +502,10 @@ Rails.application.routes.draw do
     get :extraction_status, on: :member
     resource :bank_reconciliation, only: %i[new create], controller: :receipt_bank_reconciliations
   end
+  resource :gmail_receipt_connection, only: %i[create destroy] do
+    get :callback
+    post :sync
+  end
 
   namespace :tag do
     resource :dropdown, only: :show

@@ -48,6 +48,7 @@ class Family::EvidenceArchive
         amount_currency: receipt.amount_currency,
         gst_shown_amount_aud: receipt.gst_shown_amount_aud&.to_s("F"),
         supplier_abn: receipt.supplier_abn,
+        source_key: receipt.source_key,
         deductible_use_percentage: receipt.deductible_use_percentage&.to_s("F"),
         tag_ids: receipt.tag_ids.sort,
         notes: receipt.notes,
@@ -138,7 +139,7 @@ class Family::EvidenceArchive
     end
 
     manifest = {
-      version: 16,
+      version: 17,
       source_family_id: @family.id,
       financial_entities: @family.financial_entities.order(:id).map do |entity|
         entity.as_json(only: %w[id name kind sole_trader_tax_owner_id])
@@ -284,7 +285,7 @@ class Family::EvidenceArchive
     end
 
     def validate_manifest!(manifest)
-      raise Error, "Unsupported evidence archive" unless manifest.is_a?(Hash) && (1..16).cover?(manifest["version"])
+      raise Error, "Unsupported evidence archive" unless manifest.is_a?(Hash) && (1..17).cover?(manifest["version"])
       validate_uuid!(manifest["source_family_id"])
 
       %w[financial_entities account_assignments transaction_assignments receipts].each do |key|
@@ -436,6 +437,11 @@ class Family::EvidenceArchive
             !(receipt["supplier_abn"].nil? || (receipt["supplier_abn"].is_a?(String) &&
               receipt["supplier_abn"].match?(/\A\d{11}\z/) && AustralianBusinessNumber.valid?(receipt["supplier_abn"]))))
           raise Error, "Invalid receipt supplier ABN"
+        end
+        if manifest["version"] >= 17 && (!receipt.key?("source_key") ||
+            !(receipt["source_key"].nil? || (receipt["source_key"].is_a?(String) &&
+              receipt["source_key"].match?(/\Agmail:[0-9a-f]{64}\z/))))
+          raise Error, "Invalid receipt source"
         end
 
         Date.iso8601(receipt["purchased_on"]) if receipt["purchased_on"].present?
@@ -820,6 +826,9 @@ class Family::EvidenceArchive
           if version >= 16 && existing.supplier_abn != data["supplier_abn"]
             raise Error, "Receipt supplier ABN conflicts with target"
           end
+          if version >= 17 && existing.source_key != data["source_key"]
+            raise Error, "Receipt source conflicts with target"
+          end
           if version >= 7 && category
             raise Error, "Receipt category conflicts with target" if existing.category_id && existing.category_id != category.id
             existing.update!(category: category) if existing.category_id.nil?
@@ -861,6 +870,7 @@ class Family::EvidenceArchive
           amount_currency: data.fetch("amount_currency", "AUD"),
           gst_shown_amount_aud: data["gst_shown_amount_aud"],
           supplier_abn: data["supplier_abn"],
+          source_key: data["source_key"],
           deductible_use_percentage: data["deductible_use_percentage"],
           notes: data["notes"],
           created_at: data.fetch("created_at"),
